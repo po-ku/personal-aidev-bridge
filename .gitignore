@@ -1,2 +1,11 @@
 work/*
 prompts/phases/*/branches/*/_runs/
+
+# Build outputs
+bin/
+tmp/
+
+# Web SPA build output and dependencies (keep the placeholder .gitkeep)
+features/web/web/dist/*
+!features/web/web/dist/.gitkeep
+features/web/web/node_modules/
