@@ -22,8 +22,8 @@
    | B | arctic-tern 本体に削除 API を追加する（上流の変更） | 最も素直 | 上流リポジトリへの変更と提案が必要。本リポジトリの作業範囲を越える |
    | C | `features/web` がワークスペースのファイルを直接削除する | 実装が最も小さい | web がワークスペースのディスクに触れ、agentd の境界（REQ-W2）を破る。採用しない |
    本計画は **A** で進める。**承認済み。**
-2. **破棄の前にターンを止める挙動**: セッションが実行中（ターン処理中）でも破棄できる。その場合、先に `CancelExecution` で実行を止めてから削除する。実行中の破棄を拒否する（409）案もある。どちらにするか確認が必要。本計画は「止めてから削除」とする。
-3. **`settings/agentd.yaml` の vault backend**: 仕様の既定値（arctic-tern の example は `keyring`）は、キーリングが無い環境（CI、headless サーバー）で起動に失敗する可能性がある。テスト用の値（`env` など）の存在を Step 0 で確かめる。確かめられない場合は停止して報告する。
+2. **破棄の前にターンを止める挙動**: **決定**: 止めてから削除する（`CancelExecution` → `UnregisterActiveSession` → 削除）。利用者は実行中でも切替・破棄をできる。
+3. **`settings/agentd.yaml` の vault backend**: **決定**: `vault.backends: [env, keyring]`。arctic-tern の `env` backend（`TERN_VAULT_<PROVIDER>_<KEY>` 環境変数）を先に引き、無ければ `keyring` を使う。headless（CI・サーバー）でも起動でき、テストは環境変数で値を渡せる。
 
 ## Requirement Traceability
 

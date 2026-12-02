@@ -289,7 +289,7 @@ sequenceDiagram
     A->>F1: .tern/{id}/ を削除
 ```
 
-※ 上図のエンドポイントパスは例示である。`arctic-tern` の実際のパスと破棄 API の有無は実装計画で確認する。
+※ 上図のエンドポイントパスは例示である。`arctic-tern` 本体にはセッション削除 HTTP API が無いため、`features/agentd` が公開ポート（`-listen`）でリクエストを受け、`DELETE /api/v1/sessions/{id}?work_dir=...` のみを `agentd` の前段ハンドラ（`internal/discard`）で処理してディスク上の `.tern/{id}/` を削除し、それ以外のリクエストは内部ポート（`127.0.0.1:<agent_service.port>`）の `arctic-tern` `AgentService` へ転送する。
 
 - 切替の状態は `features/web` 側だけが持ち、`agentd` は各リクエストの `work_dir` だけで判断する。`agentd` は「現在のワークスペース」を状態として持たない。
 - `arctic-tern` の既定では、セッションは `{作業ディレクトリ}/.tern/{session_id}/` に保存される。`ListByWorkDir` はそのディレクトリの `.tern/` のみを読むため、ワークスペースごとの分離は保存先によって成立する。
