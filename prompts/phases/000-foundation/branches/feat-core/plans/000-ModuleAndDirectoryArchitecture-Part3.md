@@ -17,13 +17,17 @@
 
 ## User Review Required
 
-1. **モバイルからの接続（bind と認証）**: 仕様はモバイル Web UI を想定するが、認証は仕様に無い。本計画では `127.0.0.1` のみに bind する（`settings/web.yaml` の既定）。端末から届かせるには `0.0.0.0` などに bind する必要があり、その場合は**認証無しでエージェント実行 API が外部に露出する**。認証方式（トークン、Cloudflare Access 等）と bind 範囲を決めるまで、LAN 公開はしない。
-2. **proxy 方式への変更**: 仕様 REQ-M2 は「`features/web` は `arctic-tern/client/v1` で `agentd` と通信する」と書いた。本計画は `httputil.ReverseProxy` による透過転送とし、`features/web` は `client/v1` に依存しない。理由: 一覧・破棄・SSE の要素をすべて `agentd` の HTTP API にそのまま流せるため、型を二重に持つ必要が無い（YAGNI）。仕様書の REQ-M2 をこの方式に直すことの承認が必要。
+1. **モバイルからの接続（決定: 簡易認証 + Tailscale 隔離）**:
+   - 端末からは Tailscale（tailnet）経由で接続する。ネットワーク的な隔離は Tailscale に任せる。
+   - `features/web` は **簡易認証**（共有トークンによるログイン。Proposed Changes 8a）で入口を守る。
+   - `settings/web.yaml` の `listen_addr` は既定 `127.0.0.1:8080`。tailnet で届かせるときは、利用者が環境ごとに tailnet 側の address を設定する（コードには書かない）。
+   - `features/agentd` の公開ポートは `127.0.0.1` のみ（Part2 の既定）。web だけが agentd に到達する。
+2. **proxy 方式への変更**: 仕様 REQ-M2 は「`features/web` は `arctic-tern/client/v1` で `agentd` と通信する」と書いた。本計画は `httputil.ReverseProxy` による透過転送とし、`features/web` は `client/v1` に依存しない。理由: 一覧・破棄・SSE の要素をすべて `agentd` の HTTP API にそのまま流せるため、型を二重に持つ必要が無い（YAGNI）。仕様書の REQ-M2 をこの方式に直すことの承認が必要。**承認済み**（仕様書の REQ-M2 を反映済み）。
 3. **対象ワークスペースの指定（REQ-W5 の代用）**: 登録の仕組みは未決（`backlog:5ded9480-a52f-43b7-a0bf-aff566caa175`）のため、Web UI は絶対パスを直接入力する。登録機能を作ったら置き換える。
 4. **E2E テストと単体テストの待ち方（testing-rules との対応）**:
-   - testing-rules §10 は GUI に E2E（Playwright、Docker の E2E 基盤）を求めている。このリポジトリには E2E 基盤が無い。**本 Part では E2E を入れない**。理由: Docker 基盤と Playwright の導入は範囲が大きく、本 Part の目的（ワークスペース切替の動作確認）は vitest（画面の振る舞い）と Go 統合テスト（`bin/web` ＋ `bin/agentd` の実プロセス）で確かめられるため。E2E を入れるかは別の仕様として決める必要がある。
+   - testing-rules §10 は GUI に E2E（Playwright、Docker の E2E 基盤）を求めている。このリポジトリには E2E 基盤が無い。**決定: `tests/e2e/` のディレクトリだけを用意し（`.gitkeep` のみ追跡）、E2E 基盤は導入しない。**理由: Docker 基盤と Playwright の導入は範囲が大きく、本 Part の目的（ワークスペース切替の動作確認）は vitest（画面の振る舞い）と Go 統合テスト（`bin/web` ＋ `bin/agentd` の実プロセス）で確かめられるため。E2E を入れるかは別の仕様として決める必要がある。
    - §11（SPA 単体試験の遅延ハーネス）は、legalchk の共通準備（`setup.ts`）を前提とした決まりのため、本 Part では導入しない。代わりに、後から読み込む要素は `findBy*` で待つ（testing-rules §11 の基本の部分のみ）。
-   承認が必要（E2E を別仕様にするか、今回導入するか）。
+   E2E 基盤の導入は別の仕様として扱う（決定済み）。
 5. **`npm` の依存固定**: `features/web/web/package-lock.json` を追跡する。`npm ci` を使う。Node 24 / npm 9.2 のローカル環境で動くことは Step 0 で確かめる。
 
 ## Requirement Traceability
@@ -43,6 +47,7 @@
 | REQ-W3 切替で残る・戻ると見える | Proposed Changes > 10 `App.test.tsx` のケース 1、Part2 の統合テスト |
 | REQ-W4 UI から破棄する | Proposed Changes > 9 `App.tsx`、> 10 `App.test.tsx` のケース 2 |
 | REQ-W5 登録 | 先送り。Proposed Changes > 9 の入力欄で代用（User Review 3） |
+| REQ-S1 簡易認証と Tailscale 隔離（決定） | Proposed Changes > 8a `auth/auth.go`、> 5 `config.go`（`auth_token_env`）、> 2 `main.go`（Guard の配線）、> 9 `App.tsx`（ログイン表示）、> 17 統合テスト（未ログインの拒否） |
 | 仕様 検証シナリオ 5.9 agentd の PID 不変 | Proposed Changes > 13（実 `bin/agentd` を起動し、web 経由の切替の前後で PID と生存を確かめる） |
 | 仕様 検証シナリオ 4.1 `/` が `index.html` を 200 で返す | Proposed Changes > 13 |
 | 仕様 検証シナリオ 4.2 `/api/health` の疎通表示 | 本 Part では `/healthz`（web 自身）と、`/api/v1/health`（agentd 側の既存 API）の転送で代用する。web の表示は持たない |
@@ -214,6 +219,65 @@
 *   **Description**: 設定の読み込みと検証。
 *   **Technical Design**: `TestLoad_ValidFile`、`TestLoad_UnknownKeyRejected`（`KnownFields`）、`TestLoad_InvalidAgentdURL`（テーブル: 空、スキーム無し、`ftp://`）、`TestLoad_InvalidListenAddr`（`8080` のみ）。一時ファイルを `t.TempDir()` に書く。
 
+#### 8a. [NEW] `features/web/internal/auth/auth.go`
+*   **Description**: 簡易認証。共有トークン（環境変数から読む）でログインし、HMAC の値を Cookie に入れる。`/healthz` と `/login` 以外の全ルートを守る。Tailscale の隔離と組み合わせる前提のため、TLS は終端しない（tailnet 内の WireGuard 暗号化に任せる。User Review 1）。
+*   **Technical Design**:
+    ```go
+    package auth
+
+    import "net/http"
+
+    const cookieName = "pab_session"
+
+    // Guard checks the shared token and the session cookie.
+    type Guard struct {
+        token      []byte // never logged, never returned
+        cookieVal  string // HMAC-SHA256(token, "pab-web-session"), hex
+    }
+
+    // NewGuard returns a Guard. It fails when token is shorter than 16 bytes.
+    func NewGuard(token string) (*Guard, error)
+
+    // Middleware rejects requests without a valid cookie.
+    // API paths (/api/...) get 401; other paths get 303 to /login.
+    // /login and /healthz pass through.
+    func (g *Guard) Middleware(next http.Handler) http.Handler
+
+    // LoginHandler serves GET /login (form) and POST /login (checks token).
+    func (g *Guard) LoginHandler() http.Handler
+
+    // validSession reports whether the request carries the expected cookie (constant-time compare).
+    func (g *Guard) validSession(r *http.Request) bool
+
+    // tokenMatches compares two tokens by SHA-256 digest with subtle.ConstantTimeCompare.
+    func tokenMatches(given string, want []byte) bool
+    ```
+*   **Logic**:
+    1. `NewGuard`: `len(token) < 16` は error。`cookieVal` は `hmac.New(sha256.New, token)` に `pab-web-session` を書いた hex。
+    2. `LoginHandler` の GET: 最小の HTML フォーム（`<form method="post" action="/login">`、`<input type="password" name="token" aria-label="トークン">`）。
+    3. `POST`: `r.ParseForm()`。`tokenMatches` が偽なら `401` と「認証に失敗しました」。成功なら `Set-Cookie: pab_session=<cookieVal>; Path=/; HttpOnly; SameSite=Strict; Max-Age=604800`（Secure は付けない。tailnet の HTTP のため。理由は User Review 1）し、`303` で `/` へ。
+    4. `Middleware`: `/healthz` と `/login` は素通し。`validSession` が真なら `next`。偽なら `/api/` は `401`、それ以外は `303 /login`。
+    5. トークンと Cookie の値は、ログにもエラー文にも出さない。
+*   **テスト**: `features/web/internal/auth/auth_test.go`（先に書く）
+    | テスト | 確かめること |
+    | --- | --- |
+    | `TestNewGuard_RejectsShortToken` | 15 バイト以下のトークンで error |
+    | `TestMiddleware_APIWithoutCookieIs401` | `/api/v1/sessions` を Cookie 無しで叩くと 401 |
+    | `TestMiddleware_PageWithoutCookieRedirectsToLogin` | `/` を Cookie 無しで叩くと 303 `/login` |
+    | `TestLogin_WrongTokenRejected` | 誤ったトークンで 401、`Set-Cookie` が無い |
+    | `TestLogin_CorrectTokenSetsHardenedCookie` | 正しいトークンで 303、Cookie が `HttpOnly` かつ `SameSite=Strict` |
+    | `TestMiddleware_ValidCookieReachesNext` | 発行された Cookie で next に届く |
+    | `TestMiddleware_ForgedCookieIs401` | 別の値の Cookie で 401 |
+    | `TestMiddleware_HealthzAndLoginAreOpen` | `/healthz` と `GET /login` は Cookie 無しで 200 |
+*   **Logic（設定）**: トークンは `settings/web.yaml` の `auth_token_env`（環境変数の名前）で指定し、値はファイルに書かない。環境変数が空なら起動を失敗させる（`main.go`）。
+
+### 認証の配線（`main.go` と設定の追加）
+
+#### 5a. [MODIFY] `features/web/internal/config/config.go` と `settings/web.yaml`
+*   `Config` に `AuthTokenEnv string \`yaml:"auth_token_env"\`` を足す。`validate` は空を拒否する。
+*   `settings/web.yaml` に `auth_token_env: "PAB_WEB_TOKEN"` を足す。
+*   `main.go`: `token := os.Getenv(cfg.AuthTokenEnv)` → `auth.NewGuard(token)` → 失敗は起動失敗。`handler := guard.Middleware(server.NewHandler(agentdURL, dist))`、`/login` は `guard.LoginHandler()` を `http.ServeMux` で結ぶ（`mux.Handle("/login", guard.LoginHandler())`、残りは Middleware 経由）。
+
 ### SPA（`features/web/web/`）
 
 #### 9. [NEW] `features/web/web/` 一式
@@ -291,6 +355,7 @@
     5. 「破棄」: `discardSession(id, workDir)` → 成功後に `listSessions(workDir)` を呼び直す（行を手で消さない）。失敗は `error`。
     6. 表示文言は日本語。コードのコメントは英語。
     7. 「切替」で `agentd` を操作する API は呼ばない。ワークスペースの切替は一覧の再取得だけ（REQ-W1）。
+    8. いずれかの API が `ApiError(401)` を返したら `kind: "login"` にし、ログイン画面（`<form method="post" action="/login">`、入力欄 `aria-label="トークン"`）を出す。ログイン送信はブラウザの通常のフォーム送信で行う（`fetch` を使わない。送信後に `303` で `/` に戻る）。
 
 #### 13. [NEW] `features/web/web/src/App.test.tsx`
 *   **Description**: 画面の振る舞いの単体テスト（vitest）。`../api/client` を `vi.mock` で差し替える。
@@ -303,6 +368,7 @@
     | 4 | 古い応答を捨てる | `ws-a` の応答を遅らせ、先に `ws-b` に切り替える。後から届いた `ws-a` の行が表示されないこと |
     | 5 | 相対でないパス | `"ws-a"` を入れると API が呼ばれず、エラーが出ること |
     | 6 | API エラー | `listSessions` が `ApiError(503)` で拒否 → エラー文言が出ること |
+    | 7 | 未ログイン | `listSessions` が `ApiError(401)` で拒否 → ログイン画面（トークン入力欄）が出ること |
 *   **Logic**: 後から出る要素は `await screen.findByText(...)`、「出ないこと」は `await waitFor(() => expect(...))` と `queryByText(...)` を組み合わせる（§11 の基本）。
 
 #### 14. [NEW] `features/web/web/src/api/client.test.ts`
@@ -378,6 +444,11 @@
     // TestWebBinarySSEPassthrough: an SSE event from agentd reaches the client through bin/web before the stream ends.
     func TestWebBinarySSEPassthrough(t *testing.T)
 
+    // TestWebBinaryRequiresLogin: bin/web started with PAB_WEB_TOKEN set.
+    // Without a cookie, /api/v1/sessions returns 401. After POST /login with the token,
+    // the returned cookie grants access and the request is proxied.
+    func TestWebBinaryRequiresLogin(t *testing.T)
+
     // TestWebSwitchKeepsAgentdRunning: real bin/agentd; list sessions for two workspaces through bin/web,
     // discard one, and confirm the agentd PID is the same and the process is still alive.
     func TestWebSwitchKeepsAgentdRunning(t *testing.T)
@@ -400,7 +471,7 @@
 
 1. **Go の骨組み（Red）**: `features/web/go.mod` を Proposed Changes 1 にする。`config_test.go`（Proposed Changes 8）と `handler_test.go`（Proposed Changes 7）を先に書く。`config.go` と `handler.go` が無いので、コンパイルエラーで落ちることを確かめる。
 
-2. **Go の実装（Green）**: `config.go`（Proposed Changes 5）→ `settings/web.yaml`（6）→ `handler.go`（3）→ `assets.go`（4）→ `main.go`（2）の順。`features/web/web/dist/.gitkeep` を置いてから `go build` が通ることを確かめる（`--skip-frontend` 相当）。
+2. **Go の実装（Green）**: `config.go`（Proposed Changes 5）→ `settings/web.yaml`（6）→ `handler.go`（3）→ `auth/auth.go`（8a。テストを先に書く）→ `assets.go`（4）→ `main.go`（2）の順。`features/web/web/dist/.gitkeep` を置いてから `go build` が通ることを確かめる（`--skip-frontend` 相当）。
 
 3. **SPA の骨組み（Red）**: `package.json`、`vite.config.ts`、`tsconfig.json`、`index.html`、`src/test/setup.ts` を作り、`npm install` で lock を作る。`client.test.ts`（14）と `App.test.tsx`（13）を先に書き、`client.ts`、`workspace.ts`、`App.tsx` が無いことで落ちることを確かめる。
 
@@ -418,7 +489,7 @@
 
 8. **コミット単位**:
    1. `chore: replace features/web module path and hello-world main`
-   2. `test: add web handler and config tests`
+   2. `test: add web handler, config, and auth guard tests`
    3. `feat: add web handler with SPA serving and agentd reverse proxy`
    4. `feat: add web config loader and settings`
    5. `chore: add React + TypeScript + Vite SPA scaffold for web`
@@ -455,7 +526,7 @@
    ./scripts/process/integration_test.sh --categories agentd,repo
    ```
 
-5. **E2E**: 本 Part では実施しない（User Review 4）。GUI の受け入れは vitest（画面の振る舞い）と `TestWebSwitchKeepsAgentdRunning`（実プロセスの経路）で確かめる。E2E を入れる決定がされた場合は、別の計画を作る。
+5. **E2E**: 本 Part では実施しない（User Review 4。`tests/e2e/` は空のディレクトリとして用意する）。GUI の受け入れは vitest（画面の振る舞い）と `TestWebSwitchKeepsAgentdRunning`（実プロセスの経路）で確かめる。E2E を入れる決定がされた場合は、別の計画を作る。
 
 6. **総合判定（testing-rules §9）**: 次の点を `walkthrough` に書く。
    - チェック 3（迂回）: SPA が `listSessions` 以外で `agentd` を叩いていないこと（`client.ts` の呼び出しを grep で確かめる）。

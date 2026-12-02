@@ -16,7 +16,7 @@ Part1 では `features/agentd` や `features/web` の中身は作らない（Par
 
 ## User Review Required
 
-1. **stream-json の実出力の採取（Step 0、ゲート）**: `stream-json` の行の形は、実際に `agent -p` を 1 回実行して採取するまで確定できない。採取にはログイン済みの Cursor アカウントで API を 1 回呼ぶ。実行の承認が必要。採取した出力は `shared/libs/go/codingagent/cursor/testdata/stream/` に保存し、マッピング表（Step 5）はこれを基に確定する。
+1. **stream-json の実出力の採取（Step 0、ゲート）**: `stream-json` の行の形は、実際に `agent -p` を 1 回実行して採取するまで確定できない。採取にはログイン済みの Cursor アカウントで API を 1 回呼ぶ。**承認済み**。採取した出力は `shared/libs/go/codingagent/cursor/testdata/stream/` に保存し、マッピング表（Step 5）はこれを基に確定する。
 2. **権限マッピング（sandbox_mode → CLI フラグ）**: 次の案で進める。承認または修正が必要。
    | arctic-tern の sandbox_mode | 渡すフラグ | 意味 |
    | --- | --- | --- |
@@ -28,7 +28,7 @@ Part1 では `features/agentd` や `features/web` の中身は作らない（Par
 4. **`.gitignore` と `tmp/` の扱い**: 仕様書は「`tmp/` は `.gitignore` 対象」と書いているが、現状では **`tmp/dist/` の 5 ファイルが Git に追跡されており、`.gitignore` に `tmp/` は無い**（`git check-ignore` で無視されないことを確認済み）。選択肢は次のどちらか。
    - (a) `tmp/` を `.gitignore` に追加し、`git rm -r --cached tmp/` で追跡を外す（生成物扱い）。
    - (b) `tmp/` は追跡したまま、`.gitignore` に `bin/` のみ追加する。
-   本計画は (a) を前提に書く。
+   **決定: (a) を採用。** `tmp/` を `.gitignore` に追加し、`git rm -r --cached tmp/` で追跡を外した（ファイルはディスクに残る）。
 5. **テストの配置**: 仕様書の表は `tests/*_test.go` と書いたが、プロジェクトの testing-rules は `tests/integration/<category>/` を正としている。本計画は testing-rules に合わせる。
 6. **共有ライブラリの先送り**: 仕様書 REQ-M3 の `shared/libs/go/logger`、`bridgeconfig`、`notify` は Part1〜3 では作らない（後述のトレーサビリティ参照）。`arctic-tern` の `logger` を直接使う。
 

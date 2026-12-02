@@ -44,7 +44,7 @@
 - **REQ-M2: 機能別バイナリ分離（プロセス責務の分離）**
   - エージェント実行ランタイムと UI / 通知ブリッジを独立した feature バイナリとして分離する。
   - **`features/agentd`**: `github.com/axsh/arctic-tern/server` を組み込み起動し、`shared/libs/go/codingagent/cursor` をブランクインポートして Cursor Headless アダプタを CAWA に登録・公開するバイナリ（出力先: `bin/agentd`）。
-  - **`features/web`**: モバイル向け Web UI の配信、ブリッジ API、SSE リレー、および Web Push 通知購読・配信を担うバイナリ（出力先: `bin/web`）。`features/agentd` とは `github.com/axsh/arctic-tern/client/v1` を介して HTTP / SSE で疎結合に通信する。
+  - **`features/web`**: モバイル向け Web UI の配信、`/api/` の転送（SSE を即時に流す）、簡易認証を担うバイナリ（出力先: `bin/web`）。`features/agentd` へは `httputil.ReverseProxy` で透過的に転送し、`github.com/axsh/arctic-tern/client/v1` には依存しない（決定事項。Plan Part3 の User Review 2）。Web Push 通知の購読・配信は本仕様の対象外（先送り）。
 
 - **REQ-M3: 共有ライブラリ層と依存方向の厳格化**
   - 複数 feature で共有する Go パッケージはすべて `shared/libs/go/` 配下に配置する。
@@ -104,6 +104,9 @@
 
 ### 2.3 制約事項・仮決定
 
+- **外部からの到達と認証（決定）**: 端末からの接続は **Tailscale によるネットワーク隔離** で行う。`features/web` は **簡易認証**（設定で与えた共有トークンによるログイン）で入口を守る。`features/agentd` の公開ポートは `127.0.0.1` のみに bind し、外部へ直接露出させない。認証方式の詳細は Plan Part3 に書く。
+- **E2E（決定）**: E2E のディレクトリ `tests/e2e/` だけを用意する。E2E 基盤（Playwright、Docker）は導入しない。
+- **生成物の追跡（決定）**: `tmp/` と `bin/` は `.gitignore` で除外し、既に追跡されていた `tmp/dist/` は追跡対象から外す（ファイルはディスクに残す）。
 - **Go ツールチェーンおよび `arctic-tern` 依存の整合**: `github.com/axsh/arctic-tern` の `go.mod` は `go 1.27.0` および `replace github.com/maximhq/bifrost/core => github.com/axsh/bifrost/core ...` を宣言している。ローカル環境の Go バージョン（現在 `go 1.26.5`）との整合方針については仮決定としてバックログに登録済み（`backlog:9fbd489b-1649-48bc-a6fe-14740f49a88f`）。
 - **ログ出力規約**: 共有パッケージおよび各 feature におけるログ出力はプロジェクト統一のロガーパッケージ（`shared/libs/go/logger`）経由とし、標準 `log` や `fmt.Print` の直接利用を禁止する。
 - **コメント言語規約**: ソースコード内のコメントはすべて英語で記述する。
@@ -344,16 +347,17 @@ sequenceDiagram
 | 要件 ID | 検証内容 | テスト種別 | 対象ファイル / 検証手段 |
 | --- | --- | --- | --- |
 | REQ-M1 | 全 `go.mod` のモジュールパス命名規約・`replace` 整合・ビルド可能性 | 統合テスト（アーキテクチャ検証） | `tests/arch_dependency_test.go` + `scripts/process/build.sh` |
-| REQ-M2 | `bin/agentd` と `bin/web` の独立ビルド・個別起動・プロセス間疎通 | 統合テスト | `tests/common_process_boot_test.go` |
-| REQ-M3 | `features/*` 間直接 import 禁止・`shared/libs/go/*` → `features/*` 逆依存禁止 | 統合テスト（静的解析） | `tests/arch_dependency_test.go` |
-| REQ-M4 | `codingagent/cursor` の `Register("cursor")` 契約・CLI 不在時グレースフルスキップ | 単体テスト | `shared/libs/go/codingagent/cursor/adapter_test.go` |
-| REQ-M5 | React + TS + Vite の単体テスト・ビルドおよび `bin/web` の `//go:embed` 配信確認 | 単体テスト + 統合テスト | `features/web/web/src/*.test.tsx`, `features/web/internal/*_test.go`, `tests/web_embed_test.go` |
-| REQ-M6 | `settings/example/*.yaml` の設定ロード検証および `.gitignore` 検証 | 単体テスト + 統合テスト | `shared/libs/go/bridgeconfig/*_test.go`, `tests/arch_dependency_test.go` |
-| REQ-M7 | `build.sh`（通常および `--skip-frontend`）と `integration_test.sh` の正常動作 | パイプライン検証 | `scripts/process/build.sh`, `scripts/process/integration_test.sh` |
-| REQ-W1 | ワークスペースの切替（`work_dir` 指定での一覧取得、`agentd` 再起動なし） | 統合テスト | `tests/workspace_switch_test.go`（検証シナリオ 5.1〜5.3, 5.9） |
-| REQ-W2 | セッションの完全分離（他ワークスペースのセッション ID は拒否） | 統合テスト | `tests/workspace_isolation_test.go`（検証シナリオ 5.3, 5.6） |
-| REQ-W3 | 切替でセッションが残り、再開できる | 統合テスト | `tests/workspace_resume_test.go`（検証シナリオ 5.4〜5.5, 5.8） |
-| REQ-W4 | セッション破棄でディスク上の `.tern/<id>/` が削除され、再開できない | 統合テスト | `tests/workspace_discard_test.go`（検証シナリオ 5.7） |
+| REQ-M2 | `bin/agentd` と `bin/web` の独立ビルド・個別起動・プロセス間疎通 | 統合テスト | `tests/integration/web/web_binary_test.go`、`tests/integration/agentd/agentd_workspace_test.go`（Plan Part2・Part3） |
+| REQ-M3 | `features/*` 間直接 import 禁止・`shared/libs/go/*` → `features/*` 逆依存禁止 | 統合テスト（静的解析） | `tests/integration/repo/module_layout_test.go`（Plan Part1） |
+| REQ-M4 | `codingagent/cursor` の `Register("cursor")` 契約・CLI 不在時グレースフルスキップ | 単体テスト | `shared/libs/go/codingagent/cursor/init_test.go`（Plan Part1） |
+| REQ-M5 | React + TS + Vite の単体テスト・ビルドおよび `bin/web` の `//go:embed` 配信確認 | 単体テスト + 統合テスト | `features/web/web/src/App.test.tsx`、`features/web/internal/server/handler_test.go`、`tests/integration/web/web_binary_test.go`（Plan Part3） |
+| REQ-M6 | `settings/*.yaml` の設定ロード検証および `.gitignore` の `bin/`・`tmp/` 除外 | 単体テスト + 統合テスト | `features/web/internal/config/config_test.go`（Plan Part3）、`tests/integration/repo/module_layout_test.go`（Plan Part1） |
+| REQ-M7 | `build.sh`（通常および `--skip-frontend`）と `integration_test.sh`（`--categories`）の正常動作 | パイプライン検証 | `scripts/process/build.sh`、`scripts/process/integration_test.sh`（Plan Part1・Part3） |
+| REQ-W1 | ワークスペースの切替（`work_dir` 指定での一覧取得、`agentd` 再起動なし） | 統合テスト | `tests/integration/agentd/agentd_workspace_test.go`、`tests/integration/web/web_binary_test.go`（`TestWebSwitchKeepsAgentdRunning`） |
+| REQ-W2 | セッションの完全分離（他ワークスペースのセッション ID は 404） | 単体テスト + 統合テスト | `features/agentd/internal/discard/handler_test.go`、`tests/integration/agentd/agentd_workspace_test.go` |
+| REQ-W3 | 切替でセッションが残り、再起動後も見える | 統合テスト | `tests/integration/agentd/agentd_workspace_test.go` |
+| REQ-W4 | セッション破棄でディスク上の `.tern/<id>/` が削除され、再開できない | 単体テスト + 統合テスト | `features/agentd/internal/discard/handler_test.go`、`tests/integration/agentd/agentd_workspace_test.go` |
+| REQ-S1 | 簡易認証（web の入口）と、Tailscale によるネットワーク隔離。agentd は loopback のみ | 単体テスト + 統合テスト | `features/web/internal/auth/auth_test.go`（Plan Part3） |
 | REQ-W5 | 対象ワークスペースの登録 | 未決（`backlog:5ded9480-a52f-43b7-a0bf-aff566caa175`） | 本仕様では対象外 |
 
 ### 5.2 ビルド・全体検証コマンド
