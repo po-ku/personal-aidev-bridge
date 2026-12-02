@@ -107,6 +107,9 @@
 - **外部からの到達と認証（決定）**: 端末からの接続は **Tailscale によるネットワーク隔離** で行う。`features/web` は **簡易認証**（設定で与えた共有トークンによるログイン）で入口を守る。`features/agentd` の公開ポートは `127.0.0.1` のみに bind し、外部へ直接露出させない。認証方式の詳細は Plan Part3 に書く。
 - **E2E（決定）**: E2E のディレクトリ `tests/e2e/` だけを用意する。E2E 基盤（Playwright、Docker）は導入しない。
 - **生成物の追跡（決定）**: `tmp/` と `bin/` は `.gitignore` で除外し、既に追跡されていた `tmp/dist/` は追跡対象から外す（ファイルはディスクに残す）。
+- **Cursor CLI の権限マッピング（Step 0 の採取で確定）**: `--sandbox enabled` は、サンドボックスが起動できないホスト（AppArmor による制限）で exit 1 になるため使わない。`read-only` は `--mode ask`（編集を拒否）、`workspace-write` は CLI の既定権限、`danger-full-access` は `--force` に写す。採取の結果は Plan Part1 の Step 0 に記録する。
+- **テストの配置（差分の理由）**: 5.1 の表の `tests/*_test.go` は、testing-rules の `tests/integration/<category>/` に合わせて読み替える。
+- **共有ライブラリの先送り（差分の理由）**: `shared/libs/go/logger`、`bridgeconfig`、`notify` は Part1〜3 では作らない。ログは arctic-tern の `logger` を使い、設定は各 feature の `internal/config` に置く。複数の feature で重複が出た時点で共有化する。
 - **Go ツールチェーンおよび `arctic-tern` 依存の整合**: `github.com/axsh/arctic-tern` の `go.mod` は `go 1.27.0` および `replace github.com/maximhq/bifrost/core => github.com/axsh/bifrost/core ...` を宣言している。ローカル環境の Go バージョン（現在 `go 1.26.5`）との整合方針については仮決定としてバックログに登録済み（`backlog:9fbd489b-1649-48bc-a6fe-14740f49a88f`）。
 - **ログ出力規約**: 共有パッケージおよび各 feature におけるログ出力はプロジェクト統一のロガーパッケージ（`shared/libs/go/logger`）経由とし、標準 `log` や `fmt.Print` の直接利用を禁止する。
 - **コメント言語規約**: ソースコード内のコメントはすべて英語で記述する。

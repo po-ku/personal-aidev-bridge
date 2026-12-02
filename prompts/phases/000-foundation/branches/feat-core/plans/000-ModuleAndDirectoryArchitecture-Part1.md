@@ -17,14 +17,14 @@ Part1 では `features/agentd` や `features/web` の中身は作らない（Par
 ## User Review Required
 
 1. **stream-json の実出力の採取（Step 0、ゲート）**: `stream-json` の行の形は、実際に `agent -p` を 1 回実行して採取するまで確定できない。採取にはログイン済みの Cursor アカウントで API を 1 回呼ぶ。**承認済み**。採取した出力は `shared/libs/go/codingagent/cursor/testdata/stream/` に保存し、マッピング表（Step 5）はこれを基に確定する。
-2. **権限マッピング（sandbox_mode → CLI フラグ）**: 次の案で進める。承認または修正が必要。
-   | arctic-tern の sandbox_mode | 渡すフラグ | 意味 |
+2. **権限マッピング（sandbox_mode → CLI フラグ）**: **決定（Step 0 の採取後に改定）**。当初案の `--sandbox enabled` は、このホストで sandbox が起動せず exit 1 になったため使えない（stderr は `error_sandbox_unavailable.stderr`）。採取で確かめた結果は次のとおり。
+   | arctic-tern の sandbox_mode | 渡すフラグ | 意味（採取で確認） |
    | --- | --- | --- |
-   | `read-only`（既定） | `--sandbox enabled` | CLI の sandbox 内で動く。確認なしで実行しない |
-   | `workspace-write` | `--sandbox enabled`（暫定） | 未確定。Cursor CLI に相当する指定があるか採取時に確かめる |
-   | `danger-full-access` | `--sandbox disabled --force` | 確認なしで全コマンドを許可する |
-   `--trust`（未信頼ワークスペースの確認を省く）が headless で必要かも採取時に確かめる。
-3. **`arctic-tern` の固定バージョン**: `require github.com/axsh/arctic-tern` のバージョンは、Step 2 で `go get github.com/axsh/arctic-tern@<commit>` により固定する commit を選ぶ。どの commit にするかの確認が必要。
+   | `read-only`（既定。空も含む） | `--mode ask` | 編集を拒否する（`ask_refusal.jsonl`） |
+   | `workspace-write` | （フラグなし） | CLI の既定権限で編集できる（`tool_edit.jsonl`） |
+   | `danger-full-access` | `--force` | 確認なしで全コマンドを許可する |
+   `--trust` は、新規の作業ディレクトリでも確認が出なかったため付けない。`--` は message を読ませない用途で `-- "<text>"` の形を採取で確認済み。
+3. **`arctic-tern` の固定バージョン**: **決定**。commit `5909803b2a215cf81f48e436ab01f7f6c8697b82`（main HEAD、PR #74 のマージ）に固定する。`require github.com/axsh/arctic-tern v0.2.17-0.20261130002458-5909803b2a21`。
 4. **`.gitignore` と `tmp/` の扱い**: 仕様書は「`tmp/` は `.gitignore` 対象」と書いているが、現状では **`tmp/dist/` の 5 ファイルが Git に追跡されており、`.gitignore` に `tmp/` は無い**（`git check-ignore` で無視されないことを確認済み）。選択肢は次のどちらか。
    - (a) `tmp/` を `.gitignore` に追加し、`git rm -r --cached tmp/` で追跡を外す（生成物扱い）。
    - (b) `tmp/` は追跡したまま、`.gitignore` に `bin/` のみ追加する。
@@ -256,10 +256,12 @@ Part1 では `features/agentd` や `features/web` の中身は作らない（Par
             args = append(args, "--resume", resumeID)
         }
         switch codingagent.EffectiveSandboxMode(cfg.SandboxMode) {
+        case codingagent.SandboxModeWorkspaceWrite:
+            // CLI default permissions (User Review 2, decided after Step 0)
         case codingagent.SandboxModeDangerFullAccess:
-            args = append(args, "--sandbox", "disabled", "--force")
-        default: // read-only and workspace-write: see User Review 2
-            args = append(args, "--sandbox", "enabled")
+            args = append(args, "--force")
+        default: // read-only, and any unknown mode: refuse edits
+            args = append(args, "--mode", "ask")
         }
         // "--" ends option parsing so a message starting with "-" is not read as a flag.
         return append(args, "--", message)
@@ -496,6 +498,31 @@ Part1 では `features/agentd` や `features/web` の中身は作らない（Par
 
 *   **更新内容**: `shared/libs/README.md` に `codingagent/cursor` を 1 行で追記する（既存の README は `go/` の配置だけを書いているため）。
 *   **更新内容**: 仕様書 [000-ModuleAndDirectoryArchitecture.md](../ideas/000-ModuleAndDirectoryArchitecture.md) の 2.3（制約事項）に、本計画で確定した `.gitignore` と `tmp/` の扱い、テスト配置（`tests/integration/<category>/`）、共有ライブラリの先送りを追記する。仕様の内容は変えず、差分の理由だけを書く。
+
+### 総合判定結果（Part1）
+
+**判定**: ⚠️ 条件付き確認完了
+
+#### テスト結果サマリ
+- `./scripts/process/build.sh`: PASS（root の単体テスト、`cursor` の全テスト、web のビルド）
+- `./scripts/process/integration_test.sh --categories repo`: PASS（`TestRepoModuleLayout`、`TestRepoDependencyDirection`）
+- 違反検出の確認: `shared/` から `features/` を import する一時ファイルで `TestRepoDependencyDirection` が落ちることを確かめ、ファイルは削除済み
+- `go test -count=3 -race` の `cursor`: PASS（並行の試験を含む）
+- 実 CLI の 1 ターン（一時プローブ、削除済み）: `system`・`text`（`PONG`）・`result`（usage 付き）を受信し、chat ID を取得
+
+#### チェック項目の結果
+| # | チェック項目 | 結果 | 備考 |
+| --- | --- | --- | --- |
+| 1 | スキップされたテスト | ✅ | `t.Skip` は使っていない |
+| 2 | 部分的なエラー | ✅ | build.sh・integration の出力に WARN・ERROR なし |
+| 3 | 迂回処理による偽成功 | ⚠️ | 単体の `TestSession_*` は fake CLI（`cat` と `sleep`）を使う。実 CLI は Step 0 の採取と上の 1 ターンの確認のみで、自動化していない（User Review 1 のとおり） |
+| 4 | アダプタ・コンフィグの誤適用 | ✅ | `TestBuildArgs` が sandbox 別の argv を確かめ、実 CLI の確認でも `--mode ask` 経由で編集を拒否する（`ask_refusal.jsonl`） |
+| 5 | テスト間の依存・順序 | ✅ | `-count=3` で安定 |
+| 6 | カバレッジ | ⚠️ | `parseLine` の error 結果は合成行で確かめた（採取していない）。`--force` の danger-full-access は argv の試験のみで、実行の確認はしていない |
+| 7 | 外部システムの状態 | ✅ | `agent` は Cursor にログイン済み。API 呼び出しは Step 0 と上のプローブの 2 回 |
+
+#### 判定理由
+全試験が通り、実 CLI の出力を fixture にして写像を確かめた。ただし、実 CLI を自動試験に載せていないこと（チェック 3）と、error 行・danger-full-access の実行を実 CLI で確かめていないこと（チェック 6）を条件として残す。これらは自動試験にはまだ載っていない。実 CLI を使う試験は、ログインと API 呼び出しを伴うため、利用者の承認を得たうえで別途扱う。
 
 ## 継続計画について
 
