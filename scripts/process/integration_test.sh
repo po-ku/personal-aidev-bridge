@@ -11,6 +11,8 @@ set -euo pipefail
 #   ./scripts/process/integration_test.sh [OPTIONS]
 #
 # Options:
+#   --categories <csv>   Run only the given categories (e.g. repo,agentd)
+#                        Each category is tests/integration/<category>/
 #   --specify <Filter>   Run only tests matching the filter
 #                        (passed to 'go test -run')
 #   --help               Show this help message
@@ -47,6 +49,8 @@ Runs Go integration tests in the tests/ directory.
 Requires tests/go.mod to exist.
 
 Options:
+  --categories <csv>   Run only the given categories (e.g. repo,agentd).
+                       Each category is tests/integration/<category>/.
   --specify <Filter>   Run only tests matching the filter
                        (passed to 'go test -run')
   --help               Show this help message
@@ -66,9 +70,18 @@ EOF
 
 # --- Argument Parsing ---
 SPECIFY=""
+CATEGORIES=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --categories)
+            if [[ -z "${2:-}" ]]; then
+                fail "--categories requires a value"
+                exit 1
+            fi
+            CATEGORIES="$2"
+            shift 2
+            ;;
         --specify)
             if [[ -z "${2:-}" ]]; then
                 fail "--specify requires a value"
@@ -126,7 +139,24 @@ main() {
         info "Test filter: $SPECIFY"
     fi
 
-    if go test "${go_test_args[@]}" ./...; then
+    # Build the package patterns: one per category, or everything.
+    local packages=("./...")
+    if [[ -n "$CATEGORIES" ]]; then
+        packages=()
+        local category
+        IFS=',' read -r -a category_list <<< "$CATEGORIES"
+        for category in "${category_list[@]}"; do
+            # A missing category is a failure, never a silent pass.
+            if [[ ! -d "integration/$category" ]]; then
+                fail "Category directory not found: tests/integration/$category"
+                exit 1
+            fi
+            packages+=("./integration/$category/...")
+        done
+        info "Categories: $CATEGORIES"
+    fi
+
+    if go test "${go_test_args[@]}" "${packages[@]}"; then
         local elapsed=$(( SECONDS - start_time ))
         echo ""
         echo -e "${BOLD}─────────────────────────────────────────────${NC}"
