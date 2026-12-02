@@ -17,6 +17,18 @@
 
 本仕様書は、後続の機能実装（Cursor アダプタ詳細、Web UI、Push 通知、Slack 連携）の土台として、全体のモジュール構成・ディレクトリ設計・依存方向ルール・ビルド／テスト基盤の骨格を定義する。
 
+### 1.1 利用モデル（前提）
+
+本リポジトリは **開発作業を行うための環境** である。稼働後は、この環境の Web UI から **対象プロジェクト** の開発作業を行う。
+
+- 対象プロジェクトは複数あり、利用者は作業中に **切り替えながら** 操作する。
+- 切替の単位は `agentd` の **ワークスペース**（エージェントが作業する作業ディレクトリの絶対パス）とする。
+- ワークスペースごとにセッションを **完全分離** する。あるワークスペースのセッションは、別のワークスペースから参照・操作できない。
+- 1 つの `agentd` プロセスが複数のワークスペースを扱う。ワークスペースごとにポートを分ける必要は無い。
+- 切替だけでは、切替前のワークスペースのセッションは **残る**（再度切り替えると続きから再開できる）。
+- セッションは利用者の操作で **破棄** できる。破棄した場合、そのセッションの記録は残さない。
+- 対象プロジェクトの **登録方法**（設定ファイル、Web UI からの登録など）は未検討であり、`backlog:5ded9480-a52f-43b7-a0bf-aff566caa175` で先送りとする。本仕様では、登録済みのワークスペースが存在することを前提とする。
+
 ---
 
 ## 2. 要件 (Requirements)
@@ -60,6 +72,28 @@
     2. フロントエンド（`features/web/web/`）の単体テストおよび本番ビルド（Go `embed` 前提のため `features/web` の Go ビルドより先に実行する）。開発中の高速検証用に `--skip-frontend` オプションをサポートする。
     3. 各 feature（`features/*/go.mod`）の単体テストおよびバイナリビルド（`go build -o bin/<name> .`）。
   - `scripts/process/integration_test.sh` が `tests/go.mod` 配下の統合テストを実行でき、`--specify` および将来的なカテゴリ分離（`--categories`）で影響範囲を絞って実行できること。
+
+- **REQ-W1: ワークスペースの切替**
+  - `features/web` の Web UI は、現在のワークスペース（作業ディレクトリの絶対パス）を 1 つ保持し、切替できること。
+  - 切替は `features/agentd` へのリクエストに対象ワークスペースを指定して行う（`arctic-tern` の一覧 API が `work_dir` を取ることに合わせる）。
+  - 切替によって `agentd` プロセスは再起動しない。
+
+- **REQ-W2: セッションの完全分離**
+  - セッションは作成されたワークスペースに属する。一覧・再開・送信・割り込み・破棄のすべての操作は、そのセッションのワークスペースに対してのみ行える。
+  - セッションの保存先は、ワークスペース直下の `.tern/<session_id>/`（`arctic-tern` の既定の保存規則）とする。`agentd` 間で保存先を共有しない。
+  - ワークスペース A のセッション ID を、ワークスペース B の指定で操作した場合は拒否する（「見つからない」と同じ扱い）。
+
+- **REQ-W3: セッションの継続**
+  - ワークスペースを切り替えても、切替前のワークスペースのセッションは削除されない。
+  - 切替先のワークスペースで一覧を開くと、そのワークスペースのセッションのみが表示される。
+
+- **REQ-W4: セッションの破棄**
+  - 利用者は、指定したセッションを破棄できる。
+  - 破棄は、セッションの記録（`.tern/<session_id>/` 配下のファイル）を削除し、以後そのセッション ID では再開できないこと。
+  - 注記: `arctic-tern` の `WorkspaceSessionStore.Delete` はメモリ上のキャッシュを消すだけでディスクのファイルは残る。そのため、破棄はディスク上の `.tern/<session_id>/` の削除まで行う必要がある。実装の担当（`agentd` 側のハンドラか、`features/web` 側か）は実装計画で決める。
+
+- **REQ-W5: 対象ワークスペースの登録（未決）**
+  - 登録方法は未決のため、本仕様では具体的な API や設定項目を定めない（`backlog:5ded9480-a52f-43b7-a0bf-aff566caa175`）。
 
 ### 2.2 任意要件 (Nice to Have / 将来拡張枠)
 
@@ -226,6 +260,35 @@ personal-aidev-bridge/
    - `scripts/process/integration_test.sh` の拡張内容:
      - 既存の `--specify <Filter>` に加え、テストカテゴリを絞り込む `--categories <csv>`（初期カテゴリ例: `arch`, `common`, `agentd`, `web`）を将来拡張しやすい形でサポートする。
 
+### 3.4a ワークスペースの切替とセッション分離
+
+```mermaid
+sequenceDiagram
+    participant U as 利用者 (Web UI)
+    participant W as features/web
+    participant A as features/agentd (1 プロセス)
+    participant F1 as ワークスペース A/.tern/
+    participant F2 as ワークスペース B/.tern/
+
+    U->>W: ワークスペース A を選ぶ
+    W->>A: GET /sessions?work_dir=A
+    A->>F1: record.json を読む
+    A-->>W: A のセッションのみ
+    U->>W: ワークスペース B に切替
+    W->>A: GET /sessions?work_dir=B
+    A->>F2: record.json を読む
+    A-->>W: B のセッションのみ（A のセッションは含まない）
+    U->>W: A のセッションを破棄
+    W->>A: DELETE /sessions/{id}?work_dir=A
+    A->>F1: .tern/{id}/ を削除
+```
+
+※ 上図のエンドポイントパスは例示である。`arctic-tern` の実際のパスと破棄 API の有無は実装計画で確認する。
+
+- 切替の状態は `features/web` 側だけが持ち、`agentd` は各リクエストの `work_dir` だけで判断する。`agentd` は「現在のワークスペース」を状態として持たない。
+- `arctic-tern` の既定では、セッションは `{作業ディレクトリ}/.tern/{session_id}/` に保存される。`ListByWorkDir` はそのディレクトリの `.tern/` のみを読むため、ワークスペースごとの分離は保存先によって成立する。
+- `features/agentd` は `shared/libs/go/codingagent/cursor` の Cursor CLI 起動時に `--workspace <作業ディレクトリ>` を渡す（Cursor CLI の `agent --workspace` オプション）。
+
 ### 3.5 設計上の重要な決定事項
 
 | 決定事項 | 採用案 | 理由 |
@@ -261,6 +324,17 @@ personal-aidev-bridge/
    1. 統合テストで `bin/web` を一時ポート起動し、`/` への HTTP GET で埋め込まれた React SPA の HTML（`index.html`）が `200 OK` で返却されることを確認する。
    2. `/api/health` が `200 OK` を返し、設定された `agentd` URL との疎通状態（`agentd` 起動時／停止時）を正しく応答することを確認する。
 
+5. **ワークスペース切替とセッションの継続・分離・破棄**（`agentd` は 1 プロセスのまま）
+   1. 2 つの作業ディレクトリ `ws-a`、`ws-b`（テスト用の一時ディレクトリ）を用意し、両方をワークスペースとして `agentd` に扱わせる。
+   2. ワークスペース `ws-a` でセッション `S-A` を作成し、メッセージを 1 件送る。
+   3. Web UI の現在のワークスペースを `ws-b` に切り替え、`ws-b` のセッション一覧を取得する。`S-A` が含まれないことを確認する。
+   4. `ws-b` でセッション `S-B` を作成する。
+   5. ワークスペースを `ws-a` に戻す。`S-A` が一覧に残っており、`S-A` の続きから送信できることを確認する。
+   6. `ws-a` の `S-A` を `ws-b` の指定で操作すると拒否されることを確認する。
+   7. `ws-a` で `S-A` を破棄する。`ws-a/.tern/S-A/` がディスクから削除されていること、以後 `S-A` の再開が失敗することを確認する。
+   8. 破棄後も `ws-b` の `S-B` が残っていることを確認する。
+   9. `agentd` プロセスが再起動していないこと（PID が変わらないこと）を確認する。
+
 ---
 
 ## 5. テスト項目 (Testing for the Requirements)
@@ -276,6 +350,11 @@ personal-aidev-bridge/
 | REQ-M5 | React + TS + Vite の単体テスト・ビルドおよび `bin/web` の `//go:embed` 配信確認 | 単体テスト + 統合テスト | `features/web/web/src/*.test.tsx`, `features/web/internal/*_test.go`, `tests/web_embed_test.go` |
 | REQ-M6 | `settings/example/*.yaml` の設定ロード検証および `.gitignore` 検証 | 単体テスト + 統合テスト | `shared/libs/go/bridgeconfig/*_test.go`, `tests/arch_dependency_test.go` |
 | REQ-M7 | `build.sh`（通常および `--skip-frontend`）と `integration_test.sh` の正常動作 | パイプライン検証 | `scripts/process/build.sh`, `scripts/process/integration_test.sh` |
+| REQ-W1 | ワークスペースの切替（`work_dir` 指定での一覧取得、`agentd` 再起動なし） | 統合テスト | `tests/workspace_switch_test.go`（検証シナリオ 5.1〜5.3, 5.9） |
+| REQ-W2 | セッションの完全分離（他ワークスペースのセッション ID は拒否） | 統合テスト | `tests/workspace_isolation_test.go`（検証シナリオ 5.3, 5.6） |
+| REQ-W3 | 切替でセッションが残り、再開できる | 統合テスト | `tests/workspace_resume_test.go`（検証シナリオ 5.4〜5.5, 5.8） |
+| REQ-W4 | セッション破棄でディスク上の `.tern/<id>/` が削除され、再開できない | 統合テスト | `tests/workspace_discard_test.go`（検証シナリオ 5.7） |
+| REQ-W5 | 対象ワークスペースの登録 | 未決（`backlog:5ded9480-a52f-43b7-a0bf-aff566caa175`） | 本仕様では対象外 |
 
 ### 5.2 ビルド・全体検証コマンド
 
@@ -299,6 +378,11 @@ personal-aidev-bridge/
 4. **統合テスト（`agentd` / `web` プロセス起動・埋め込み SPA 配信・疎通検証）**:
    ```bash
    ./scripts/process/integration_test.sh --specify "TestAgentd|TestWebEmbed|TestBridgeHealth"
+   ```
+
+5. **統合テスト（ワークスペース切替・セッション分離・継続・破棄）**:
+   ```bash
+   ./scripts/process/integration_test.sh --specify "TestWorkspace"
    ```
 
 > 注記: `scripts/process/integration_test.sh` に `--categories` オプションを実装した後は、影響範囲に応じて `--categories "common"` や `--categories "web"` のようにカテゴリ指定を併用する。
