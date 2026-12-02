@@ -1,0 +1,41 @@
+{"type":"system","subtype":"init","apiKeySource":"login","cwd":"/workspace/example","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","model":"Auto","permissionMode":"default"}
+{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Create a file named hello.txt in the current directory containing the text hello, then reply DONE."}]},"session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58"}
+{"type":"thinking","subtype":"delta","text":"I'm going to create","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196084280}
+{"type":"thinking","subtype":"delta","text":" hello.txt in the work","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196084387}
+{"type":"thinking","subtype":"delta","text":"space at","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196084387}
+{"type":"thinking","subtype":"delta","text":" /home/y-ogaw","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196084387}
+{"type":"thinking","subtype":"delta","text":"a/personal-aidev","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196084387}
+{"type":"thinking","subtype":"delta","text":"-bridge/work/fe","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196084388}
+{"type":"thinking","subtype":"delta","text":"at-core/tmp/","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196084405}
+{"type":"thinking","subtype":"delta","text":"capture/ws1.","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196084426}
+{"type":"thinking","subtype":"delta","text":" Since the current","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196084447}
+{"type":"thinking","subtype":"delta","text":" directory is that same","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196084469}
+{"type":"thinking","subtype":"delta","text":" path and","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196084493}
+{"type":"thinking","subtype":"delta","text":" the r","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196084512}
+{"type":"thinking","subtype":"delta","text":"ules ke","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196084535}
+{"type":"thinking","subtype":"delta","text":"ep me","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196084570}
+{"type":"thinking","subtype":"delta","text":" inside the project root, I'","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196084597}
+{"type":"thinking","subtype":"delta","text":"ll use the Write tool with","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196084598}
+{"type":"thinking","subtype":"delta","text":" an absolute path in","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196085341}
+{"type":"thinking","subtype":"delta","text":"side it.","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196085342}
+{"type":"thinking","subtype":"delta","text":"\n\n","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196085342}
+{"type":"thinking","subtype":"delta","text":"I","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196085342}
+{"type":"thinking","subtype":"delta","text":"'m we","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196085342}
+{"type":"thinking","subtype":"delta","text":"ighing whether to save","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196085342}
+{"type":"thinking","subtype":"delta","text":" \"hello\" exactly as","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196085342}
+{"type":"thinking","subtype":"delta","text":" written, with or without a trail","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196085342}
+{"type":"thinking","subtype":"delta","text":"ing newline.","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196085342}
+{"type":"thinking","subtype":"delta","text":" The","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196085342}
+{"type":"thinking","subtype":"delta","text":" user asked for a","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196085343}
+{"type":"thinking","subtype":"delta","text":" pl","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196085343}
+{"type":"thinking","subtype":"delta","text":"ain D","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196085343}
+{"type":"thinking","subtype":"delta","text":"ONE reply, so","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196085343}
+{"type":"thinking","subtype":"delta","text":" I'll keep that as","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196085343}
+{"type":"thinking","subtype":"delta","text":" the final answer.","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196085343}
+{"type":"thinking","subtype":"delta","text":"\n\n","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196085343}
+{"type":"thinking","subtype":"completed","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196085344}
+{"type":"tool_call","subtype":"started","call_id":"toolu_01FxaT3cw2TbjrJxsK5adM8X","tool_call":{"editToolCall":{"args":{"path":"/workspace/example/hello.txt","streamContent":"hello"}},"hookAdditionalContexts":[],"toolCallId":"toolu_01FxaT3cw2TbjrJxsK5adM8X","startedAtMs":"1796196085297"},"model_call_id":"0af1cacb-4ac9-44ad-a13a-59c48fba947e-0-dxra","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196085351}
+{"type":"tool_call","subtype":"completed","call_id":"toolu_01FxaT3cw2TbjrJxsK5adM8X","tool_call":{"editToolCall":{"args":{"path":"/workspace/example/hello.txt","streamContent":"hello"},"result":{"success":{"path":"/workspace/example/hello.txt","linesAdded":1,"linesRemoved":0,"diffString":"--- /dev/null\n+++ b//workspace/example/hello.txt\n@@ -1,0 +1 @@\n+hello","afterFullFileContent":"hello","message":"Wrote contents to /workspace/example/hello.txt"}}},"hookAdditionalContexts":[],"toolCallId":"toolu_01FxaT3cw2TbjrJxsK5adM8X","startedAtMs":"1796196085297","completedAtMs":"1796196085565"},"model_call_id":"0af1cacb-4ac9-44ad-a13a-59c48fba947e-0-dxra","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196085607}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"DONE"}]},"session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","timestamp_ms":1796196086391}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"DONE"}]},"session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58"}
+{"type":"result","subtype":"success","duration_ms":5093,"duration_api_ms":5093,"is_error":false,"result":"DONE","session_id":"0052aff5-a068-4ed2-abaf-0a28d2f01e58","request_id":"0af1cacb-4ac9-44ad-a13a-59c48fba947e","usage":{"inputTokens":6,"outputTokens":421,"cacheReadTokens":24513,"cacheWriteTokens":7695}}
