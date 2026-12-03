@@ -19,6 +19,7 @@ import (
 
 	"github.com/po-ku/personal-aidev-bridge/features/agentd/internal/discard"
 	"github.com/po-ku/personal-aidev-bridge/features/agentd/internal/front"
+	"github.com/po-ku/personal-aidev-bridge/features/agentd/internal/history"
 )
 
 func main() {
@@ -46,7 +47,12 @@ func main() {
 	}
 
 	internalURL := "http://127.0.0.1:" + strconv.Itoa(srv.AgentService().Port())
-	handler := discard.Wrap(front.Proxy(internalURL), srv.AgentService(), store, appLog)
+	handler := discard.Wrap(
+		history.Wrap(front.Proxy(internalURL), store, appLog),
+		srv.AgentService(),
+		store,
+		appLog,
+	)
 
 	httpSrv := &http.Server{
 		Addr:              *listen,
