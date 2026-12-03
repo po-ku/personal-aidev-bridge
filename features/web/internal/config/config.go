@@ -1,0 +1,54 @@
+package config
+
+import (
+	"bytes"
+	"fmt"
+	"net"
+	"net/url"
+	"os"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Config is the web server configuration.
+type Config struct {
+	ListenAddr   string `yaml:"listen_addr"`
+	AgentdURL    string `yaml:"agentd_url"`
+	AuthTokenEnv string `yaml:"auth_token_env"`
+}
+
+// Load reads and validates the YAML file at path.
+func Load(path string) (Config, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return Config{}, fmt.Errorf("read config %q: %w", path, err)
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+
+	var cfg Config
+	if err := dec.Decode(&cfg); err != nil {
+		return Config{}, fmt.Errorf("parse config %q: %w", path, err)
+	}
+	if err := validate(cfg); err != nil {
+		return Config{}, err
+	}
+	return cfg, nil
+}
+
+// validate checks that ListenAddr is host:port, AgentdURL is an absolute http(s) URL,
+// and AuthTokenEnv is non-empty.
+func validate(c Config) error {
+	if _, _, err := net.SplitHostPort(c.ListenAddr); err != nil {
+		return fmt.Errorf("invalid listen_addr %q: %w", c.ListenAddr, err)
+	}
+	u, err := url.Parse(c.AgentdURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("invalid agentd_url %q: must be an absolute http(s) URL", c.AgentdURL)
+	}
+	if strings.TrimSpace(c.AuthTokenEnv) == "" {
+		return fmt.Errorf("invalid auth_token_env: must not be empty")
+	}
+	return nil
+}
