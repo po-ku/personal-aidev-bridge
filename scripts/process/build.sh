@@ -51,6 +51,7 @@ Steps:
   2. Features (features/{name}/go.mod): go test, then one binary bin/{name}
 
 Options:
+  --skip-frontend  Skip frontend build & tests (ensures placeholder dist/.gitkeep)
   --help           Show this help message
 
 Exit Codes:
@@ -66,8 +67,14 @@ EOF
 
 # --- Argument Parsing ---
 
+SKIP_FRONTEND=false
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --skip-frontend)
+            SKIP_FRONTEND=true
+            shift
+            ;;
         --help|-h)
             show_help
             exit 0
@@ -82,6 +89,36 @@ done
 
 # --- Track overall result ---
 FAILED=false
+
+# ============================================================
+# Frontend Build & Unit Test
+# ============================================================
+build_frontend() {
+    step "Frontend: features/web/web"
+    local dir="$PROJECT_ROOT/features/web/web"
+    mkdir -p "$dir/dist"
+    if [[ "$SKIP_FRONTEND" == "true" ]]; then
+        info "Skipping frontend (--skip-frontend). Placeholder dist/.gitkeep ensured."
+        touch "$dir/dist/.gitkeep"
+        return 0
+    fi
+    if [[ ! -f "$dir/package.json" ]]; then
+        warn "No package.json found under $dir; skipping frontend."
+        touch "$dir/dist/.gitkeep"
+        return 0
+    fi
+    cd "$dir"
+    if npm ci && npm run typecheck && npm test && npm run build; then
+        touch dist/.gitkeep
+        success "Frontend build and unit tests passed."
+    else
+        fail "Frontend build or unit tests failed."
+        FAILED=true
+        cd "$PROJECT_ROOT"
+        return 1
+    fi
+    cd "$PROJECT_ROOT"
+}
 
 # ============================================================
 # Go Build & Unit Test
@@ -183,7 +220,7 @@ main() {
 
     local start_time=$SECONDS
 
-    build_go
+    build_frontend && build_go
 
     local elapsed=$(( SECONDS - start_time ))
     echo ""
