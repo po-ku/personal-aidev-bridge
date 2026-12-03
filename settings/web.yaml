@@ -3,3 +3,4 @@
 listen_addr: "127.0.0.1:8080"
 agentd_url: "http://127.0.0.1:8787"
 auth_token_env: "PAB_WEB_TOKEN"
+workspaces_path: "settings/workspaces.yaml"

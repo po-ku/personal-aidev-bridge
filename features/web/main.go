@@ -15,6 +15,7 @@ import (
 	"github.com/po-ku/personal-aidev-bridge/features/web/internal/auth"
 	"github.com/po-ku/personal-aidev-bridge/features/web/internal/config"
 	"github.com/po-ku/personal-aidev-bridge/features/web/internal/server"
+	"github.com/po-ku/personal-aidev-bridge/features/web/internal/workspaces"
 )
 
 func main() {
@@ -42,8 +43,12 @@ func main() {
 		log.Fatalf("parse agentd_url: %v", err)
 	}
 
+	wsHandler := workspaces.NewHandler(workspaces.NewStore(cfg.WorkspacesPath))
+
 	mux := http.NewServeMux()
 	mux.Handle("/login", guard.LoginHandler())
+	mux.Handle("/api/web/workspaces", guard.Middleware(wsHandler))
+	mux.Handle("/api/web/workspaces/", guard.Middleware(wsHandler))
 	mux.Handle("/", guard.Middleware(server.NewHandler(agentdURL, dist)))
 
 	httpSrv := &http.Server{

@@ -13,9 +13,10 @@ import (
 
 // Config is the web server configuration.
 type Config struct {
-	ListenAddr   string `yaml:"listen_addr"`
-	AgentdURL    string `yaml:"agentd_url"`
-	AuthTokenEnv string `yaml:"auth_token_env"`
+	ListenAddr     string `yaml:"listen_addr"`
+	AgentdURL      string `yaml:"agentd_url"`
+	AuthTokenEnv   string `yaml:"auth_token_env"`
+	WorkspacesPath string `yaml:"workspaces_path"`
 }
 
 // Load reads and validates the YAML file at path.
@@ -30,6 +31,9 @@ func Load(path string) (Config, error) {
 	var cfg Config
 	if err := dec.Decode(&cfg); err != nil {
 		return Config{}, fmt.Errorf("parse config %q: %w", path, err)
+	}
+	if strings.TrimSpace(cfg.WorkspacesPath) == "" {
+		cfg.WorkspacesPath = "settings/workspaces.yaml"
 	}
 	if err := validate(cfg); err != nil {
 		return Config{}, err

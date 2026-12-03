@@ -25,7 +25,7 @@ auth_token_env: "PAB_WEB_TOKEN"
 	if err != nil {
 		t.Fatalf("Load returned error: %v", err)
 	}
-	if cfg.ListenAddr != "127.0.0.1:8080" || cfg.AgentdURL != "http://127.0.0.1:8787" || cfg.AuthTokenEnv != "PAB_WEB_TOKEN" {
+	if cfg.ListenAddr != "127.0.0.1:8080" || cfg.AgentdURL != "http://127.0.0.1:8787" || cfg.AuthTokenEnv != "PAB_WEB_TOKEN" || cfg.WorkspacesPath != "settings/workspaces.yaml" {
 		t.Fatalf("unexpected config: %+v", cfg)
 	}
 }
