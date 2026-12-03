@@ -11,6 +11,7 @@ import {
   TokenUsage,
   ToolBlock,
 } from "./api/sessions";
+import { addWorkspace, listWorkspaces, removeWorkspace, Workspace } from "./api/workspaces";
 import { ChatView } from "./components/ChatView";
 import { NewSessionForm } from "./components/NewSessionForm";
 import { isAbsoluteWorkspace } from "./workspace/workspace";
@@ -23,6 +24,10 @@ type State =
   | { kind: "login" };
 
 export function App() {
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [newWsName, setNewWsName] = useState("");
+  const [newWsPath, setNewWsPath] = useState("");
+  const [wsError, setWsError] = useState<string | null>(null);
   const [inputWorkDir, setInputWorkDir] = useState("");
   const [state, setState] = useState<State>({ kind: "idle" });
   const [selectedSession, setSelectedSession] = useState<SessionInfo | null>(null);
@@ -35,6 +40,13 @@ export function App() {
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
+    void listWorkspaces()
+      .then((list) => setWorkspaces(list))
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 401) {
+          setState({ kind: "login" });
+        }
+      });
     return () => {
       abortRef.current?.abort();
     };
@@ -242,13 +254,44 @@ export function App() {
     }
   }
 
+  async function handleAddWorkspace(e: FormEvent) {
+    e.preventDefault();
+    setWsError(null);
+    try {
+      const added = await addWorkspace(newWsName.trim(), newWsPath.trim());
+      setWorkspaces((prev) => [...prev, added]);
+      setNewWsName("");
+      setNewWsPath("");
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setState({ kind: "login" });
+        return;
+      }
+      setWsError(err instanceof Error ? err.message : "ワークスペースの登録に失敗しました");
+    }
+  }
+
+  async function handleRemoveWorkspace(name: string) {
+    setWsError(null);
+    try {
+      await removeWorkspace(name);
+      setWorkspaces((prev) => prev.filter((w) => w.name !== name));
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setState({ kind: "login" });
+        return;
+      }
+      setWsError(err instanceof Error ? err.message : "ワークスペースの解除に失敗しました");
+    }
+  }
+
   if (state.kind === "login") {
     return (
-      <main>
+      <main key="login-view">
         <h1>ログイン</h1>
         <form method="post" action="/login">
           <label htmlFor="token">トークン</label>
-          <input id="token" type="password" name="token" aria-label="トークン" required />
+          <input key="login-token" id="token" type="password" name="token" aria-label="トークン" required />
           <button type="submit">ログイン</button>
         </form>
       </main>
@@ -256,8 +299,53 @@ export function App() {
   }
 
   return (
-    <main>
+    <main key="app-view">
       <h1>personal-aidev-bridge</h1>
+
+      <section aria-label="登録済みワークスペース">
+        {workspaces.length > 0 && (
+          <ul>
+            {workspaces.map((ws) => (
+              <li key={ws.name}>
+                <button
+                  type="button"
+                  data-testid={`ws-select-${ws.name}`}
+                  onClick={() => {
+                    setInputWorkDir(ws.path);
+                    void loadWorkspace(ws.path);
+                  }}
+                >
+                  {ws.name} ({ws.path})
+                </button>
+                <button
+                  type="button"
+                  aria-label={`解除 ${ws.name}`}
+                  onClick={() => void handleRemoveWorkspace(ws.name)}
+                >
+                  解除
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form onSubmit={(e) => void handleAddWorkspace(e)}>
+          <input
+            aria-label="ワークスペース名"
+            placeholder="名前"
+            value={newWsName}
+            onChange={(e) => setNewWsName(e.target.value)}
+          />
+          <input
+            aria-label="ワークスペースパス"
+            placeholder="/abs/path"
+            value={newWsPath}
+            onChange={(e) => setNewWsPath(e.target.value)}
+          />
+          <button type="submit">追加</button>
+        </form>
+        {wsError && <p role="alert">{wsError}</p>}
+      </section>
+
       <form onSubmit={handleSwitch}>
         <label htmlFor="workspace-input">ワークスペース</label>
         <input

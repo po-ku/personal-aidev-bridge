@@ -2,7 +2,18 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, discardSession, listSessions, SessionInfo } from "./api/client";
 import { cancelTurn, createSession, getSessionHistory, sendMessageStream } from "./api/sessions";
+import { addWorkspace, listWorkspaces, removeWorkspace } from "./api/workspaces";
 import { App } from "./App";
+
+vi.mock("./api/workspaces", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./api/workspaces")>();
+  return {
+    ...actual,
+    listWorkspaces: vi.fn(),
+    addWorkspace: vi.fn(),
+    removeWorkspace: vi.fn(),
+  };
+});
 
 vi.mock("./api/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./api/client")>();
@@ -30,6 +41,9 @@ const createSessionMock = vi.mocked(createSession);
 const getSessionHistoryMock = vi.mocked(getSessionHistory);
 const sendMessageStreamMock = vi.mocked(sendMessageStream);
 const cancelTurnMock = vi.mocked(cancelTurn);
+const listWorkspacesMock = vi.mocked(listWorkspaces);
+const addWorkspaceMock = vi.mocked(addWorkspace);
+const removeWorkspaceMock = vi.mocked(removeWorkspace);
 
 function deferred<T>() {
   let resolve!: (val: T) => void;
@@ -44,6 +58,7 @@ function deferred<T>() {
 describe("App", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    listWorkspacesMock.mockResolvedValue([]);
   });
 
   it("switches workspaces and lists only the target workspace sessions", async () => {
@@ -187,5 +202,29 @@ describe("App", () => {
       expect(screen.queryByText("応答中...")).not.toBeInTheDocument();
     });
     streamHold.resolve();
+  });
+
+  it("loads, selects, adds, and removes registered workspaces", async () => {
+    listWorkspacesMock.mockResolvedValueOnce([{ name: "proj-a", path: "/ws-a" }]);
+    listSessionsMock.mockResolvedValueOnce([
+      { id: "SA", agent_name: "cursor", status: "active", work_dir: "/ws-a" },
+    ]);
+    addWorkspaceMock.mockResolvedValueOnce({ name: "proj-b", path: "/ws-b" });
+    removeWorkspaceMock.mockResolvedValueOnce(undefined);
+
+    render(<App />);
+    const selectBtn = await screen.findByTestId("ws-select-proj-a");
+    fireEvent.click(selectBtn);
+    expect(await screen.findByText(/SA/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("ワークスペース名"), { target: { value: "proj-b" } });
+    fireEvent.change(screen.getByLabelText("ワークスペースパス"), { target: { value: "/ws-b" } });
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
+    expect(await screen.findByTestId("ws-select-proj-b")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "解除 proj-a" }));
+    await waitFor(() => {
+      expect(screen.queryByTestId("ws-select-proj-a")).not.toBeInTheDocument();
+    });
   });
 });
