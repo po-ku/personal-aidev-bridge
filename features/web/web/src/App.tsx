@@ -314,6 +314,9 @@ export function App() {
     const ac = new AbortController();
     abortRef.current = ac;
 
+    // Baseline after history+placeholder; used when retrying with from==null.
+    const baselineMessages = live.messages;
+
     let sawResult = false;
     const handlers: StreamHandlers = {
       onEvent: makeApplyEvent(live.assistantID, () => {
@@ -340,13 +343,21 @@ export function App() {
             return;
           }
         }
+
+        const from = lastEventIdRef.current;
+        // Open-path: never wipe assistant to empty (would drop history text).
+        // Only restore pre-live baseline when replaying from the start.
+        if (attempt > 0 && from == null) {
+          setMessages(baselineMessages);
+        }
+
         try {
-          await followMessageStream(sessID, workDir, null, handlers, ac.signal);
+          await followMessageStream(sessID, workDir, from, handlers, ac.signal);
           if (sawResult || ac.signal.aborted) {
             return;
           }
-          // Stream ended without result: treat as idle.
-          return;
+          // Clean EOF without result: continue backoff loop (do NOT return idle).
+          console.debug("open-path follow ended without result; retrying", { attempt, from });
         } catch (err) {
           if (ac.signal.aborted) {
             return;

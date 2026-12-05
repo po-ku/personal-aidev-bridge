@@ -490,6 +490,107 @@ describe("App", () => {
     expect(screen.queryByText(/ストリームを再接続できませんでした/)).not.toBeInTheDocument();
   });
 
+  it("open-path follow retries with from after mid-stream failure without duplicating text", async () => {
+    const sess: SessionInfo = { id: "S1", agent_name: "cursor", status: "active", work_dir: "/ws-a" };
+    listSessionsMock.mockResolvedValueOnce([sess]);
+    getSessionHistoryMock.mockResolvedValueOnce([
+      { id: "hist-1", role: "user", content: "prior" },
+      { id: "hist-2", role: "assistant", content: "partial " },
+    ]);
+    followMessageStreamMock
+      .mockImplementationOnce(async (_id, _wd, from, handlers) => {
+        expect(from).toBeNull();
+        const h = asHandlers(handlers);
+        h.onLogicalEventId?.(42);
+        h.onEvent({ type: "text", content: "live" });
+        throw new TypeError("network down");
+      })
+      .mockImplementationOnce(async (_id, _wd, from, handlers) => {
+        expect(from).toBe(42);
+        const h = asHandlers(handlers);
+        h.onEvent({ type: "text", content: " more" });
+        h.onEvent({ type: "result", usage: { input_tokens: 1, output_tokens: 1 } });
+      });
+
+    render(<App />);
+    await switchWorkspace("/ws-a");
+    fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
+
+    expect(await screen.findByText("partial live more", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.queryByText("partial live live")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("chat-cancel")).not.toBeInTheDocument();
+    expect(followMessageStreamMock).toHaveBeenCalledTimes(2);
+    expect(followMessageStreamMock.mock.calls[1][2]).toBe(42);
+  });
+
+  it("open-path follow retries after clean EOF without result", async () => {
+    const sess: SessionInfo = { id: "S1", agent_name: "cursor", status: "active", work_dir: "/ws-a" };
+    listSessionsMock.mockResolvedValueOnce([sess]);
+    getSessionHistoryMock.mockResolvedValueOnce([
+      { id: "hist-1", role: "user", content: "prior" },
+      { id: "hist-2", role: "assistant", content: "" },
+    ]);
+    followMessageStreamMock
+      .mockImplementationOnce(async (_id, _wd, from, handlers) => {
+        expect(from).toBeNull();
+        const h = asHandlers(handlers);
+        h.onLogicalEventId?.(7);
+        h.onEvent({ type: "text", content: "chunk" });
+        // Resolve without result (clean EOF).
+      })
+      .mockImplementationOnce(async (_id, _wd, from, handlers) => {
+        expect(from).toBe(7);
+        const h = asHandlers(handlers);
+        h.onEvent({ type: "result", usage: { input_tokens: 1, output_tokens: 1 } });
+      });
+
+    render(<App />);
+    await switchWorkspace("/ws-a");
+    fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
+
+    expect(await screen.findByText("chunk", {}, { timeout: 3000 })).toBeInTheDocument();
+    await waitFor(
+      () => {
+        expect(followMessageStreamMock).toHaveBeenCalledTimes(2);
+      },
+      { timeout: 3000 },
+    );
+    expect(followMessageStreamMock.mock.calls[1][2]).toBe(7);
+    expect(screen.queryByTestId("chat-cancel")).not.toBeInTheDocument();
+    expect(screen.queryByText(/実行中ターンへの再接続に失敗しました/)).not.toBeInTheDocument();
+    expect(screen.getByText("chunk").textContent).toBe("chunk");
+  });
+
+  it("open-path follow keeps history text when retrying with from null", async () => {
+    const sess: SessionInfo = { id: "S1", agent_name: "cursor", status: "active", work_dir: "/ws-a" };
+    listSessionsMock.mockResolvedValueOnce([sess]);
+    getSessionHistoryMock.mockResolvedValueOnce([
+      { id: "hist-1", role: "user", content: "prior" },
+      { id: "hist-2", role: "assistant", content: "partial " },
+    ]);
+    followMessageStreamMock
+      .mockImplementationOnce(async (_id, _wd, from, handlers) => {
+        expect(from).toBeNull();
+        asHandlers(handlers).onEvent({ type: "text", content: "live" });
+        throw new TypeError("network down");
+      })
+      .mockImplementationOnce(async (_id, _wd, from, handlers) => {
+        expect(from).toBeNull();
+        const h = asHandlers(handlers);
+        h.onEvent({ type: "text", content: "again" });
+        h.onEvent({ type: "result", usage: { input_tokens: 1, output_tokens: 1 } });
+      });
+
+    render(<App />);
+    await switchWorkspace("/ws-a");
+    fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
+
+    expect(await screen.findByText("partial again", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.queryByText(/^live$/)).not.toBeInTheDocument();
+    expect(screen.getByText("partial again").textContent).toBe("partial again");
+    expect(followMessageStreamMock).toHaveBeenCalledTimes(2);
+  });
+
   it("ignores session-only launch params without work_dir", async () => {
     window.history.replaceState({}, "", "/?session=S1");
     listWorkspacesMock.mockResolvedValueOnce([{ name: "proj-a", path: "/ws-a" }]);
