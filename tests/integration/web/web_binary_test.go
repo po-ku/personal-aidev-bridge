@@ -79,7 +79,18 @@ func requireBin(t *testing.T, rel string) string {
 	return p
 }
 
+type webOpts struct {
+	extraYAML string
+	extraEnv  []string
+	logBuf    *syncBuf
+}
+
 func startWeb(t *testing.T, agentdURL string) (baseURL string, stop func()) {
+	t.Helper()
+	return startWebWith(t, agentdURL, webOpts{})
+}
+
+func startWebWith(t *testing.T, agentdURL string, opts webOpts) (baseURL string, stop func()) {
 	t.Helper()
 	binPath := requireBin(t, "../../../bin/web")
 	if _, err := os.Stat(filepath.Join("..", "..", "..", "features", "web", "web", "dist", "index.html")); err != nil {
@@ -90,15 +101,24 @@ func startWeb(t *testing.T, agentdURL string) (baseURL string, stop func()) {
 	listenAddr := fmt.Sprintf("127.0.0.1:%d", port)
 	cfgPath := filepath.Join(t.TempDir(), "web.yaml")
 	cfg := fmt.Sprintf("listen_addr: %q\nagentd_url: %q\nauth_token_env: \"PAB_WEB_TOKEN\"\n", listenAddr, agentdURL)
+	if opts.extraYAML != "" {
+		cfg += opts.extraYAML
+	}
 	if err := os.WriteFile(cfgPath, []byte(cfg), 0o600); err != nil {
 		t.Fatalf("write web.yaml: %v", err)
 	}
 
 	cmd := exec.Command(binPath, "-config", cfgPath)
-	cmd.Env = append(os.Environ(), "PAB_WEB_TOKEN="+testWebToken)
-	var out syncBuf
-	cmd.Stdout = &out
-	cmd.Stderr = &out
+	env := append(os.Environ(), "PAB_WEB_TOKEN="+testWebToken)
+	env = append(env, opts.extraEnv...)
+	cmd.Env = env
+	var owned syncBuf
+	out := &owned
+	if opts.logBuf != nil {
+		out = opts.logBuf
+	}
+	cmd.Stdout = out
+	cmd.Stderr = out
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start bin/web: %v", err)
 	}

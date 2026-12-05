@@ -128,11 +128,11 @@
 
 ## Step-by-Step Implementation Guide
 
-1. **Step 1【Red → Green】`shared/libs/go/notify/`**: `notify_test.go` → `notify.go` を実装。
-2. **Step 2【Red → Green】`features/web/internal/config/` & `internal/push/`**: Config 拡張、`store`、`notifier`、`handler` を TDD で実装し、`server/handler.go` の SSE 完了検知と `main.go` へ配線。
-3. **Step 3【Red → Green】Frontend PWA & Push UI**: `manifest.webmanifest`, `sw.js`, `index.html`, `api/push.ts`, `App.tsx` と単体テストを実装。
-4. **Step 4【Red → Green】統合テスト**: `tests/integration/web/web_push_test.go` を作成し、Verification Plan を実行。
-5. **Step 5（コミット・遠方知識記録・プッシュ）**: 論理単位でコミットし、Verification Plan の全コマンドと総合判定を実施。
+1. [x] **Step 1【Red → Green】`shared/libs/go/notify/`**: `notify_test.go` → `notify.go` を実装。
+2. [x] **Step 2【Red → Green】`features/web/internal/config/` & `internal/push/`**: Config 拡張、`store`、`notifier`、`handler` を TDD で実装し、`server/handler.go` の SSE 完了検知と `main.go` へ配線。
+3. [x] **Step 3【Red → Green】Frontend PWA & Push UI**: `manifest.webmanifest`, `sw.js`, `index.html`, `api/push.ts`, `App.tsx` と単体テストを実装。
+4. [x] **Step 4【Red → Green】統合テスト**: `tests/integration/web/web_push_test.go` を作成し、Verification Plan を実行。
+5. [/] **Step 5（コミット・遠方知識記録・プッシュ）**: 論理単位でコミットし、Verification Plan の全コマンドと総合判定を実施。
 
 ---
 
