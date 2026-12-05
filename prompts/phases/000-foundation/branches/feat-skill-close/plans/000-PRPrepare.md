@@ -147,10 +147,10 @@ None.（`workspace-close` 側の CLI 名・audit・シード方針は本計画�
 2. [x] **Green: manifest に `pr-prepare.md` を追加**  
    - Proposed Changes の frontmatter と Step A〜D を欠けなく書く。  
    - 同じ統合テストが通ることを確認する。
-3. [/] **展開**  
+3. [x] **展開**  
    - `tt prompt update --target cursor`（必要なら `all`）。  
    - 生成された `SKILL.md` に Bugbot 起動形と `create-pull-request` 参照が残っていることを目視確認する（展開の機械検証は任意。必須証拠は manifest 静的検査）。
-4. [ ] **Verification Plan を実行**し、**総合判定（testing-rules §9）** を計画書末尾に記録する。
+4. [x] **Verification Plan を実行**し、**総合判定（testing-rules §9）** を計画書末尾に記録する。
 
 ## Verification Plan
 
@@ -210,33 +210,29 @@ None.（`workspace-close` 側の CLI 名・audit・シード方針は本計画�
 
 全自動テスト成功後、実装者は §9.2 のチェックを行い、計画書末尾（または walkthrough）に §9.3 フォーマットで記録する。
 
-（実装完了時に記入）
-
-```markdown
 ### 総合判定結果
 
-**判定**: （実装後に記入）
+**判定**: ✅ 動作確認完了（条件付き: 実 Bugbot 起動・実 PR 作成の一連は仕様どおり手動シナリオ 4.1）
 
 #### テスト結果サマリ
-- 全テスト数: 
-- 成功: 
-- 失敗: 
-- 事実上スキップ: 
+- 全テスト数: build パイプライン（frontend 65 + Go root/features）+ 統合 `TestSkillsPRPrepareManifest` 1
+- 成功: 上記すべて PASS
+- 失敗: 0
+- 事実上スキップ: 0（`t.Skip` なし）
 
 #### チェック項目の結果
 | # | チェック項目 | 結果 | 備考 |
 |---|------------|------|------|
-| 1 | スキップされたテスト |  |  |
-| 2 | 部分的なエラー |  |  |
-| 3 | 迂回処理による偽成功 |  |  |
-| 4 | アダプタ・コンフィグ |  |  |
-| 5 | テスト間依存 |  |  |
-| 6 | カバレッジ妥当性 |  |  |
-| 7 | 外部システム状態 |  |  |
+| 1 | スキップされたテスト | ✅ | Skip マーカーなし |
+| 2 | 部分的なエラー | ✅ | 統合ログは PASS のみ。frontend の act(...) stderr / 意図的な reconnect stdout は既存試験の既知ノイズ |
+| 3 | 迂回処理による偽成功 | ✅ | 正本 `prompts/manifest/.../pr-prepare.md` を直接読取。展開先だけ見ていない |
+| 4 | アダプタ・コンフィグ | ✅ | capability frontmatter `kind`/`id` と必須語句を固定 |
+| 5 | テスト間依存 | ✅ | 単独 `--specify SkillsPRPrepare` で同結果 |
+| 6 | カバレッジ妥当性 | ✅ | REQ-P1〜P4/C2/O1 の静的証拠あり。実 Bugbot/gh は仕様対象外 |
+| 7 | 外部システム状態 | ✅ | ファイル読取のみ。外部サービス非依存 |
 
 #### 判定理由
-（実装後に記入）
-```
+自動検証は計画どおりグリーン。展開後の `.cursor/skills/pr-prepare/SKILL.md` に Bugbot 固定形と create-pull-request 参照（展開済みパス）を目視確認済み。実エージェント一連（4.1）は CI 外のため条件付きだが、本計画スコープの完了条件は満たす。
 
 ## Documentation
 
