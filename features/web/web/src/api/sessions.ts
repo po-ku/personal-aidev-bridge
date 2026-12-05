@@ -20,12 +20,15 @@ export type ChatMessage = {
   role: "user" | "assistant";
   content: string;
   tools?: ToolBlock[];
+  contextUsage?: { percent: number; used: number; window: number };
 };
 
 export type TokenUsage = {
   input_tokens?: number;
   output_tokens?: number;
   total_tokens?: number;
+  cached_input_tokens?: number;
+  cache_creation_input_tokens?: number;
 };
 
 export type StreamEvent =
@@ -34,7 +37,13 @@ export type StreamEvent =
   | { type: "tool_result"; tool_call_id: string; content: string }
   | { type: "result"; content?: string; usage?: TokenUsage }
   | { type: "error"; content: string }
-  | { type: "system"; content?: string };
+  | { type: "system"; content?: string }
+  | { type: "progress"; content?: string };
+
+export type StreamHandlers = {
+  onEvent: (ev: StreamEvent) => void;
+  onLogicalEventId?: (id: number) => void;
+};
 
 type CreateSessionResponse = {
   id?: string;
@@ -88,14 +97,24 @@ export async function getSessionHistory(id: string, workDir: string): Promise<Ch
     }));
 }
 
+type OnEventCompat = ((ev: StreamEvent) => void) | StreamHandlers;
+
+function normalizeHandlers(handlers: OnEventCompat): StreamHandlers {
+  if (typeof handlers === "function") {
+    return { onEvent: handlers };
+  }
+  return handlers;
+}
+
 // sendMessageStream sends a text message and streams arctic-tern SSE StreamEvents via onEvent.
 export async function sendMessageStream(
   id: string,
   workDir: string,
   message: string,
-  onEvent: (ev: StreamEvent) => void,
+  handlers: OnEventCompat,
   signal: AbortSignal,
 ): Promise<void> {
+  const h = normalizeHandlers(handlers);
   const resp = await fetch(
     `/api/v1/sessions/${encodeURIComponent(id)}/messages?work_dir=${encodeURIComponent(workDir)}`,
     {
@@ -119,7 +138,45 @@ export async function sendMessageStream(
     return;
   }
 
-  const reader = resp.body.getReader();
+  await readSSEStream(resp.body, h);
+}
+
+// followMessageStream reattaches to an in-flight turn via GET .../events.
+export async function followMessageStream(
+  id: string,
+  workDir: string,
+  from: number | null,
+  handlers: OnEventCompat,
+  signal: AbortSignal,
+): Promise<void> {
+  const h = normalizeHandlers(handlers);
+  const params = new URLSearchParams();
+  params.set("work_dir", workDir);
+  if (from != null) {
+    params.set("from", String(from));
+  }
+  const resp = await fetch(
+    `/api/v1/sessions/${encodeURIComponent(id)}/events?${params.toString()}`,
+    {
+      method: "GET",
+      headers: { Accept: "text/event-stream" },
+      signal,
+    },
+  );
+
+  if (!resp.ok) {
+    const text = await resp.text();
+    throw new ApiError(resp.status, text.trim() || `HTTP ${resp.status}`);
+  }
+  if (!resp.body) {
+    return;
+  }
+
+  await readSSEStream(resp.body, h);
+}
+
+async function readSSEStream(body: ReadableStream<Uint8Array>, handlers: StreamHandlers): Promise<void> {
+  const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
 
@@ -133,20 +190,31 @@ export async function sendMessageStream(
       const frames = buffer.split("\n\n");
       buffer = frames.pop() ?? "";
       for (const frame of frames) {
-        emitSSEFrame(frame, onEvent);
+        emitSSEFrame(frame, handlers);
       }
     }
     if (buffer.trim()) {
-      emitSSEFrame(buffer, onEvent);
+      emitSSEFrame(buffer, handlers);
     }
   } finally {
     reader.releaseLock();
   }
 }
 
-function emitSSEFrame(frame: string, onEvent: (ev: StreamEvent) => void): void {
-  const dataLines = frame
-    .split("\n")
+function emitSSEFrame(frame: string, handlers: StreamHandlers): void {
+  const lines = frame.split("\n");
+  for (const line of lines) {
+    if (!line.startsWith("id:")) {
+      continue;
+    }
+    const raw = line.slice(3).trim();
+    const id = Number.parseInt(raw, 10);
+    if (!Number.isNaN(id)) {
+      handlers.onLogicalEventId?.(id);
+    }
+  }
+
+  const dataLines = lines
     .filter((line) => line.startsWith("data:"))
     .map((line) => line.slice(5).trim());
   if (dataLines.length === 0) {
@@ -156,7 +224,7 @@ function emitSSEFrame(frame: string, onEvent: (ev: StreamEvent) => void): void {
   try {
     const parsed = JSON.parse(payload) as StreamEvent;
     if (parsed && typeof parsed.type === "string") {
-      onEvent(parsed);
+      handlers.onEvent(parsed);
     }
   } catch {
     // Ignore malformed SSE frames.
