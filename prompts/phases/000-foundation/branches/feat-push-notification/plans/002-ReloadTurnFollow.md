@@ -109,18 +109,17 @@ None.（仕様の仮決定「開封後に follow し 409 なら追従しない�
 
 ## Step-by-Step Implementation Guide
 
-1. **Failed-first: App 開封 follow 単体**
+1. [x] **Failed-first: App 開封 follow 単体**
    *   Edit `features/web/web/src/App.test.tsx` to add cases 1–5 above; run `./scripts/process/build.sh` and confirm RED（`followMessageStream` not called on select / wrong 409 behavior）.
-2. **Implement open-path follow in App**
+2. [x] **Implement open-path follow in App**
    *   Edit `features/web/web/src/App.tsx`: add `ensureLiveAssistant`, `followActiveTurnAfterHistory`（`quietOn409`）、wire `handleSelectSession` + `openSessionChat`; keep send-path reconnect behavior.
-3. **Green App tests**
+3. [x] **Green App tests**
    *   Re-run `./scripts/process/build.sh` until App / ChatView / sessions 単体がグリーン。
-4. **Failed-first: web_open_follow 統合**
+4. [x] **Failed-first: web_open_follow 統合**
    *   Add `tests/integration/web/web_open_follow_test.go`; run  
      `./scripts/process/build.sh && ./scripts/process/integration_test.sh --categories "web" --specify "WebOpenFollow"`  
      and confirm RED then implement fake upstream until GREEN.
-5. **Run Verification Plan**（下記）and fill 総合判定.
-
+5. [x] **Run Verification Plan**（下記）and fill 総合判定.
 ## Verification Plan
 
 ### Automated Verification
@@ -162,28 +161,27 @@ None.（仕様の仮決定「開封後に follow し 409 なら追従しない�
 
 ### 総合判定プロセス（§9）
 
-全自動テスト成功後、計画書または再現レポートに次を記入する:
-
-```markdown
 ### 総合判定結果
-**判定**: ⚠️ 条件付き確認完了 または ✅ 動作確認完了
+**判定**: ⚠️ 条件付き確認完了
 
 #### テスト結果サマリ
-- build.sh: PASS/FAIL
-- integration web (WebOpenFollow|WebChat|...): PASS/FAIL
-- integration agentd (...): PASS/FAIL
+- build.sh: PASS
+- integration web (WebOpenFollow|WebChat|WebBinary|Skills|Workspace|WebPush): PASS (10)
+- integration agentd (Workspace|History|Discard|Proxy): PASS (1)
 
 #### チェック項目の結果
 | # | チェック項目 | 結果 | 備考 |
 |---|------------|------|------|
-| 1 | スキップされたテスト |  |  |
-| 2 | 部分的なエラー |  |  |
-| 3 | 迂回処理による偽成功 |  | followMessageStream が開封経路で呼ばれることをモックで直接検証 |
-| 4 | アダプタ・コンフィグ |  | 統合は偽 agentd の /events |
-| 5 | テスト間依存 |  | --specify 単独 |
-| 6 | カバレッジ妥当性 |  | R1–R4。実ブラウザリロードは未カバーなら ⚠️ |
-| 7 | 外部システム状態 |  | ローカル bin/web + 偽 upstream |
-```
+| 1 | スキップされたテスト | ✅ | なし |
+| 2 | 部分的なエラー | ✅ | ログに異常なし |
+| 3 | 迂回処理による偽成功 | ✅ | App が開封後に followMessageStream を呼ぶことを Vitest で直接検証 |
+| 4 | アダプタ・コンフィグ | ✅ | 統合は偽 agentd の `/events` SSE / 409 |
+| 5 | テスト間依存 | ✅ | --specify 単独実行で成功 |
+| 6 | カバレッジ妥当性 | ⚠️ | R1–R4 は単体＋統合。実ブラウザのリロード／長ターン追従は Playwright 未導入のため未カバー |
+| 7 | 外部システム状態 | ✅ | ローカル bin/web + 偽 upstream |
+
+#### 判定理由
+自動証拠は要件を満たす。実 Cursor 長ターン＋ブラウザリロードの人手確認は再現レポート側の範囲。
 
 ## Documentation
 

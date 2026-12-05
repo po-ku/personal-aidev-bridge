@@ -30,6 +30,23 @@ type State =
   | { kind: "error"; workDir: string; message: string }
   | { kind: "login" };
 
+function ensureLiveAssistant(messages: ChatMessage[]): {
+  messages: ChatMessage[];
+  assistantID: string;
+  addedPlaceholder: boolean;
+} {
+  const last = messages[messages.length - 1];
+  if (last?.role === "assistant") {
+    return { messages, assistantID: last.id, addedPlaceholder: false };
+  }
+  const assistantID = `a-follow-${Date.now()}`;
+  return {
+    messages: [...messages, { id: assistantID, role: "assistant", content: "", tools: [] }],
+    assistantID,
+    addedPlaceholder: true,
+  };
+}
+
 export function App() {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [newWsName, setNewWsName] = useState("");
@@ -72,6 +89,7 @@ export function App() {
           return;
         }
         setMessages(history);
+        await followActiveTurnAfterHistory(sess.id, workDir, history);
       } catch (err) {
         if (cancelled || activeWorkDirRef.current !== workDir) {
           return;
@@ -224,6 +242,122 @@ export function App() {
     setUsage(null);
   }
 
+  function makeApplyEvent(assistantID: string, onResult: () => void) {
+    return (ev: StreamEvent) => {
+      if (ev.type === "text") {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === assistantID ? { ...m, content: m.content + ev.content } : m)),
+        );
+      } else if (ev.type === "tool_use") {
+        const block: ToolBlock = {
+          id: ev.tool_call_id || `tool-${Date.now()}`,
+          name: ev.tool_name,
+          input: ev.tool_input ? JSON.stringify(ev.tool_input) : undefined,
+        };
+        setMessages((prev) =>
+          prev.map((m) => (m.id === assistantID ? { ...m, tools: [...(m.tools ?? []), block] } : m)),
+        );
+      } else if (ev.type === "tool_result") {
+        setMessages((prev) =>
+          prev.map((m) => {
+            if (m.id !== assistantID) return m;
+            const tools = (m.tools ?? []).map((t) =>
+              t.id === ev.tool_call_id ? { ...t, output: ev.content } : t,
+            );
+            return { ...m, tools };
+          }),
+        );
+      } else if (ev.type === "result") {
+        onResult();
+        if (ev.usage) {
+          setUsage(ev.usage);
+          const ctx = computeContextUsage(ev.usage);
+          if (ctx) {
+            setMessages((prev) =>
+              prev.map((m) => (m.id === assistantID ? { ...m, contextUsage: ctx } : m)),
+            );
+          }
+        }
+      } else if (ev.type === "error") {
+        setChatError(ev.content);
+      }
+    };
+  }
+
+  async function followActiveTurnAfterHistory(
+    sessID: string,
+    workDir: string,
+    history: ChatMessage[],
+  ): Promise<void> {
+    const live = ensureLiveAssistant(history);
+    setMessages(live.messages);
+    setStreaming(true);
+    lastEventIdRef.current = null;
+
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+
+    let sawResult = false;
+    const handlers: StreamHandlers = {
+      onEvent: makeApplyEvent(live.assistantID, () => {
+        sawResult = true;
+      }),
+      onLogicalEventId: (id) => {
+        lastEventIdRef.current = id;
+      },
+    };
+
+    const sleep = (ms: number) =>
+      new Promise<void>((resolve) => {
+        window.setTimeout(resolve, ms);
+      });
+
+    try {
+      for (let attempt = 0; attempt < FOLLOW_BACKOFF_MS.length; attempt++) {
+        if (ac.signal.aborted || sawResult) {
+          return;
+        }
+        if (attempt > 0) {
+          await sleep(FOLLOW_BACKOFF_MS[attempt]);
+          if (ac.signal.aborted || sawResult) {
+            return;
+          }
+        }
+        try {
+          await followMessageStream(sessID, workDir, null, handlers, ac.signal);
+          if (sawResult || ac.signal.aborted) {
+            return;
+          }
+          // Stream ended without result: treat as idle.
+          return;
+        } catch (err) {
+          if (ac.signal.aborted) {
+            return;
+          }
+          if (err instanceof ApiError && err.status === 401) {
+            setState({ kind: "login" });
+            return;
+          }
+          if (err instanceof ApiError && err.status === 409) {
+            // Quiet fallback: restore history without open-path error banner.
+            setMessages(history);
+            return;
+          }
+          console.debug("open-path follow failed", { attempt, err });
+        }
+      }
+      if (!sawResult && !ac.signal.aborted) {
+        setChatError("実行中ターンへの再接続に失敗しました");
+      }
+    } finally {
+      if (abortRef.current === ac) {
+        abortRef.current = null;
+        setStreaming(false);
+      }
+    }
+  }
+
   async function loadWorkspace(workDir: string) {
     activeWorkDirRef.current = workDir;
     resetChat();
@@ -325,6 +459,7 @@ export function App() {
         return;
       }
       setMessages(history);
+      await followActiveTurnAfterHistory(sess.id, workDir, history);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setState({ kind: "login" });
@@ -349,52 +484,15 @@ export function App() {
     setStreaming(true);
     lastEventIdRef.current = null;
 
+    abortRef.current?.abort();
     const ac = new AbortController();
     abortRef.current = ac;
 
     let sawResult = false;
-    const applyEvent = (ev: StreamEvent) => {
-      if (ev.type === "text") {
-        setMessages((prev) =>
-          prev.map((m) => (m.id === assistantID ? { ...m, content: m.content + ev.content } : m)),
-        );
-      } else if (ev.type === "tool_use") {
-        const block: ToolBlock = {
-          id: ev.tool_call_id || `tool-${Date.now()}`,
-          name: ev.tool_name,
-          input: ev.tool_input ? JSON.stringify(ev.tool_input) : undefined,
-        };
-        setMessages((prev) =>
-          prev.map((m) => (m.id === assistantID ? { ...m, tools: [...(m.tools ?? []), block] } : m)),
-        );
-      } else if (ev.type === "tool_result") {
-        setMessages((prev) =>
-          prev.map((m) => {
-            if (m.id !== assistantID) return m;
-            const tools = (m.tools ?? []).map((t) =>
-              t.id === ev.tool_call_id ? { ...t, output: ev.content } : t,
-            );
-            return { ...m, tools };
-          }),
-        );
-      } else if (ev.type === "result") {
-        sawResult = true;
-        if (ev.usage) {
-          setUsage(ev.usage);
-          const ctx = computeContextUsage(ev.usage);
-          if (ctx) {
-            setMessages((prev) =>
-              prev.map((m) => (m.id === assistantID ? { ...m, contextUsage: ctx } : m)),
-            );
-          }
-        }
-      } else if (ev.type === "error") {
-        setChatError(ev.content);
-      }
-    };
-
     const handlers: StreamHandlers = {
-      onEvent: applyEvent,
+      onEvent: makeApplyEvent(assistantID, () => {
+        sawResult = true;
+      }),
       onLogicalEventId: (id) => {
         lastEventIdRef.current = id;
       },

@@ -93,6 +93,8 @@ describe("App", () => {
     listWorkspacesMock.mockResolvedValue([]);
     listSessionsMock.mockResolvedValue([]);
     getSessionHistoryMock.mockResolvedValue([]);
+    // Idle sessions have no active turn; open-path follow ends quietly with 409.
+    followMessageStreamMock.mockRejectedValue(new ApiError(409, "no active turn"));
     getVapidConfigMock.mockResolvedValue({ enabled: false });
     window.history.replaceState({}, "", "/");
   });
@@ -310,6 +312,7 @@ describe("App", () => {
     getSessionHistoryMock.mockResolvedValue([
       { id: "hist-1", role: "user", content: "hello from history" },
     ]);
+    followMessageStreamMock.mockRejectedValueOnce(new ApiError(409, "no active turn"));
 
     render(<App />);
 
@@ -318,8 +321,72 @@ describe("App", () => {
     expect(listSessionsMock).toHaveBeenCalledWith("/ws-a");
     expect(getSessionHistoryMock).toHaveBeenCalledWith("S1", "/ws-a");
     await waitFor(() => {
+      expect(followMessageStreamMock).toHaveBeenCalledWith(
+        "S1",
+        "/ws-a",
+        null,
+        expect.anything(),
+        expect.any(AbortSignal),
+      );
+    });
+    await waitFor(() => {
       expect(window.location.search).toBe("");
     });
+  });
+
+  it("follows an active turn after selecting a session from the list", async () => {
+    const sess: SessionInfo = { id: "S1", agent_name: "cursor", status: "active", work_dir: "/ws-a" };
+    listSessionsMock.mockResolvedValueOnce([sess]);
+    getSessionHistoryMock.mockResolvedValueOnce([
+      { id: "hist-1", role: "user", content: "prior" },
+      { id: "hist-2", role: "assistant", content: "partial " },
+    ]);
+    followMessageStreamMock.mockImplementationOnce(async (_id, _wd, from, handlers) => {
+      expect(from).toBeNull();
+      asHandlers(handlers).onEvent({ type: "text", content: "more" });
+      asHandlers(handlers).onEvent({
+        type: "result",
+        usage: { input_tokens: 40000, cached_input_tokens: 40000, output_tokens: 1 },
+      });
+    });
+
+    render(<App />);
+    fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-a" } });
+    fireEvent.click(screen.getByRole("button", { name: "切替" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
+
+    expect(await screen.findByText("partial more")).toBeInTheDocument();
+    expect(screen.getByTestId("chat-context-usage")).toHaveTextContent("40%");
+    expect(screen.queryByTestId("chat-cancel")).not.toBeInTheDocument();
+    expect(followMessageStreamMock).toHaveBeenCalledWith(
+      "S1",
+      "/ws-a",
+      null,
+      expect.anything(),
+      expect.any(AbortSignal),
+    );
+  });
+
+  it("stays quiet when open-path follow returns 409", async () => {
+    const sess: SessionInfo = { id: "S1", agent_name: "cursor", status: "active", work_dir: "/ws-a" };
+    listSessionsMock.mockResolvedValueOnce([sess]);
+    getSessionHistoryMock.mockResolvedValueOnce([
+      { id: "hist-1", role: "user", content: "only history" },
+    ]);
+    followMessageStreamMock.mockRejectedValueOnce(new ApiError(409, "no active turn"));
+
+    render(<App />);
+    fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-a" } });
+    fireEvent.click(screen.getByRole("button", { name: "切替" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
+
+    expect(await screen.findByText("only history")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(followMessageStreamMock).toHaveBeenCalled();
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("chat-cancel")).not.toBeInTheDocument();
+    expect(screen.queryByText(/ストリームを再接続できませんでした/)).not.toBeInTheDocument();
   });
 
   it("ignores session-only launch params without work_dir", async () => {
@@ -412,11 +479,13 @@ describe("App", () => {
     listSessionsMock.mockResolvedValueOnce([sess]);
     getSessionHistoryMock.mockResolvedValueOnce([]);
     sendMessageStreamMock.mockRejectedValueOnce(new TypeError("network down"));
-    followMessageStreamMock.mockImplementationOnce(async (_id, _wd, from, handlers) => {
-      expect(from).toBeNull();
-      asHandlers(handlers).onEvent({ type: "text", content: "recovered" });
-      asHandlers(handlers).onEvent({ type: "result", usage: { input_tokens: 1, output_tokens: 1 } });
-    });
+    followMessageStreamMock
+      .mockRejectedValueOnce(new ApiError(409, "no active turn"))
+      .mockImplementationOnce(async (_id, _wd, from, handlers) => {
+        expect(from).toBeNull();
+        asHandlers(handlers).onEvent({ type: "text", content: "recovered" });
+        asHandlers(handlers).onEvent({ type: "result", usage: { input_tokens: 1, output_tokens: 1 } });
+      });
 
     render(<App />);
     fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-a" } });
@@ -446,6 +515,10 @@ describe("App", () => {
     fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-a" } });
     fireEvent.click(screen.getByRole("button", { name: "切替" }));
     fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
+    await waitFor(() => {
+      expect(followMessageStreamMock).toHaveBeenCalledTimes(1);
+    });
+    const followCallsAfterOpen = followMessageStreamMock.mock.calls.length;
     fireEvent.change(await screen.findByTestId("chat-input"), { target: { value: "hi" } });
     fireEvent.click(screen.getByTestId("chat-send"));
     expect(await screen.findByTestId("chat-cancel")).toBeInTheDocument();
@@ -455,7 +528,7 @@ describe("App", () => {
     await waitFor(() => {
       expect(cancelTurnMock).toHaveBeenCalledWith("S1");
     });
-    expect(followMessageStreamMock).not.toHaveBeenCalled();
+    expect(followMessageStreamMock.mock.calls.length).toBe(followCallsAfterOpen);
   });
 
   it("does not auto-load unregistered work_dir from launch params", async () => {
