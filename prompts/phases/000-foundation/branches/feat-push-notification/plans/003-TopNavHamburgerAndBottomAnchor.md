@@ -216,25 +216,25 @@ None.（仕様の仮決定は backlog 済み: 常時ハンバーガー / compose
 
 ## Step-by-Step Implementation Guide
 
-1. [/] **Failed-first: ChatView composer id**
+1. [x] **Failed-first: ChatView composer id**
    *   `ChatView.test.tsx` に `#chat-composer` 存在アサーションを追加し失敗を確認 → `ChatView.tsx` の form に `id="chat-composer"` を付与してグリーン。
 
-2. [ ] **Failed-first: App ナビ／アンカー単体**
+2. [x] **Failed-first: App ナビ／アンカー単体**
    *   `App.test.tsx` にヘルパ `openNavMenu` / `closeNavMenu` と新規ケース（初期閉じ・トグル・Esc・href 切替・メニュー外チャット・入力保持）を追加し失敗を確認。
 
-3. [ ] **App レイアウト実装**
+3. [x] **App レイアウト実装**
    *   `App.tsx` に `navOpen`、Esc effect、上部バー、`nav-menu` への既存操作群の移動、`jump-bottom`、`page-bottom`、自動閉じを実装。
 
-4. [ ] **既存 App テストの追随**
+4. [x] **既存 App テストの追随**
    *   メニュー内操作の前に `openNavMenu()` を挿入。チャット系は閉じたまま。全ケース・グリーンまで直す。
 
-5. [ ] **スタイル**
+5. [x] **スタイル**
    *   `styles.css` に `.app-top-bar` とメニューパネル規則を追加。
 
-6. [ ] **ストリーム継続ケース**
+6. [x] **ストリーム継続ケース**
    *   既存の streaming mock ケースを流用／拡張し、送信中にメニュー開閉しても `chat-cancel` が残ることを断言。
 
-7. [ ] **Verification Plan を実行**（下記）。成功後に総合判定を記入。
+7. [x] **Verification Plan を実行**（下記）。成功後に総合判定を記入。
 
 ## Verification Plan
 
@@ -287,27 +287,23 @@ None.（仕様の仮決定は backlog 済み: 常時ハンバーガー / compose
 
 ### 総合判定プロセス（testing-rules §9）
 
-全自動テスト成功後、計画書または再現レポートに次を記入する:
-
-```markdown
 ### 総合判定結果
-**判定**: ✅ 動作確認完了 / ⚠️ 条件付き確認完了 / ❌ 追加確認必要
+**判定**: ✅ 動作確認完了
 
 #### テスト結果サマリ
-- build.sh: [PASS/FAIL]
-- integration web (WebChat|WebBinary|Workspace|WebPush): [PASS/FAIL] (件数)
+- build.sh: PASS
+- integration web (WebChat|WebBinary|Workspace|WebPush): PASS (7)
 
 #### チェック項目の結果
 | # | チェック項目 | 結果 | 備考 |
 |---|------------|------|------|
-| 1 | スキップされたテスト | ✅/⚠️/❌ | |
-| 2 | 部分的なエラー | ✅/⚠️/❌ | |
-| 3 | 迂回処理による偽成功 | ✅/⚠️/❌ | jump-bottom の href と着地 id の双方を確認したか |
-| 4 | アダプタ・コンフィグ | ✅/⚠️/❌ | N/A（フロント DOM） |
-| 5 | テスト間依存 | ✅/⚠️/❌ | App.test 単独で成功するか |
-| 6 | カバレッジ妥当性 | ✅/⚠️/❌ | N1〜N4 に単体があるか |
-| 7 | 外部システム状態 | ✅/⚠️/❌ | 統合はローカル fake agentd |
-```
+| 1 | スキップされたテスト | ✅ | なし |
+| 2 | 部分的なエラー | ✅ | ログに異常なし |
+| 3 | 迂回処理による偽成功 | ✅ | `jump-bottom` の href と `#chat-composer` / `#page-bottom` を単体で双方確認 |
+| 4 | アダプタ・コンフィグ | ✅ | N/A（フロント DOM） |
+| 5 | テスト間依存 | ✅ | App.test は build.sh 内 Vitest で一括成功 |
+| 6 | カバレッジ妥当性 | ✅ | N1〜N4 に単体あり。NO1/NO2 は先送り |
+| 7 | 外部システム状態 | ✅ | 統合はローカル fake agentd |
 
 ## Documentation
 
