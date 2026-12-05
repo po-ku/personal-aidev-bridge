@@ -121,3 +121,17 @@ sequenceDiagram
    ```bash
    ./scripts/process/integration_test.sh --categories "agentd" --specify "Workspace|History|Discard|Proxy"
    ```
+
+---
+
+## 6. 実装結果（005 計画）
+
+計画: [005-OpenPathFollowReconnect.md](../plans/005-OpenPathFollowReconnect.md)
+
+| 検証 | 結果 |
+| --- | --- |
+| `./scripts/process/build.sh` | PASS（open-path reconnect 単体 3 ケース含む） |
+| web 統合 `WebOpenFollow\|WebChat\|…` | PASS (10) |
+| agentd 統合 `Workspace\|History\|…` | PASS (1) |
+
+総合判定: ⚠️ 条件付き確認完了（Playwright 未導入のため実ブラウザ長ターンは未カバー）。

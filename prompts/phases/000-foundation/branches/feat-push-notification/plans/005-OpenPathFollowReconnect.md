@@ -196,14 +196,14 @@ export type StreamHandlers = {
 1. [x] **Failed-first: App 開封 reconnect 単体**
    *   Edit `features/web/web/src/App.test.tsx` to add 必須ケース 1（offset・非重複）と 2（clean EOF 再試行）。任意ケース 3 も推奨。  
    *   Run `./scripts/process/build.sh` and confirm RED（2 回目が `from === null` のまま／1 回 resolve で idle／本文重複など）。
-2. [/] **Implement open-path reconnect in App**
+2. [x] **Implement open-path reconnect in App**
    *   Edit `features/web/web/src/App.tsx` `followActiveTurnAfterHistory`:  
      - `from = lastEventIdRef.current` を渡す。  
      - clean EOF の即 return を削除しループ継続。  
      - `attempt > 0 && from == null` で `baselineMessages` に戻す（空クリア禁止）。
-3. [ ] **Green App tests**
+3. [x] **Green App tests**
    *   Re-run `./scripts/process/build.sh` until 新規＋既存 App / sessions 単体がグリーン。
-4. [ ] **Run Verification Plan**（下記）and fill 総合判定結果。
+4. [x] **Run Verification Plan**（下記）and fill 総合判定結果。
 
 ## Verification Plan
 
@@ -250,31 +250,27 @@ export type StreamHandlers = {
 
 ### 総合判定プロセス（§9）
 
-実装・Verification Plan 完了後、計画書末尾に次を記入する（実装時）:
-
-```markdown
 ### 総合判定結果
-**判定**: （✅ / ⚠️ / ❌）
+**判定**: ⚠️ 条件付き確認完了
 
 #### テスト結果サマリ
-- build.sh: …
-- integration web (WebOpenFollow|…): …
-- integration agentd (Workspace|…): …
+- build.sh: PASS（新規 open-path reconnect 3 + 既存 App 単体含む）
+- integration web (WebOpenFollow|WebChat|WebBinary|Skills|Workspace|WebPush): PASS (10)
+- integration agentd (Workspace|History|Discard|Proxy): PASS (1)
 
 #### チェック項目の結果
 | # | チェック項目 | 結果 | 備考 |
 |---|------------|------|------|
-| 1 | スキップされたテスト | | |
-| 2 | 部分的なエラー | | |
-| 3 | 迂回処理による偽成功 | | |
-| 4 | アダプタ・コンフィグ | | |
-| 5 | テスト間依存 | | |
-| 6 | カバレッジ妥当性 | | |
-| 7 | 外部システム状態 | | |
+| 1 | スキップされたテスト | ✅ | なし |
+| 2 | 部分的なエラー | ✅ | ログに異常なし |
+| 3 | 迂回処理による偽成功 | ✅ | `followMessageStream` の第3引数 `from` と DOM 本文を Vitest で直接検証 |
+| 4 | アダプタ・コンフィグ | ✅ | 統合は偽 agentd の既存 `/events` 契約 |
+| 5 | テスト間依存 | ✅ | --specify 単独実行で成功 |
+| 6 | カバレッジ妥当性 | ⚠️ | F1/F2 は単体でカバー。実ブラウザ長ターン＋プロキシ clean EOF は Playwright 未導入 |
+| 7 | 外部システム状態 | ✅ | ローカル bin/web + 偽 upstream |
 
 #### 判定理由
-…
-```
+自動証拠は REQ-F1〜F3 を満たす。実ブラウザでの長ターン切断は Playwright 不在のため条件付き。
 
 ## Documentation
 
