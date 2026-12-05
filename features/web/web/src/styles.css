@@ -60,6 +60,28 @@
   font-size: 1.05rem;
 }
 
+.tool-history {
+  margin: 0.5rem 0;
+  border: 1px solid #ccc;
+  padding: 0.25rem 0.5rem;
+}
+
+.tool-history-list {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+}
+
+.tool-history-item {
+  margin: 0 0 0.75rem;
+}
+
+.tool-history-item pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0.25rem 0 0;
+}
+
 .skill-suggest {
   list-style: none;
   margin: 0.25rem 0;

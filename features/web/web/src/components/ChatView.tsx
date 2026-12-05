@@ -135,15 +135,18 @@ export function ChatView({
               {m.content}
             </p>
             {m.tools && m.tools.length > 0 && (
-              <div>
-                {m.tools.map((tool) => (
-                  <details key={tool.id} data-testid="tool-block">
-                    <summary>ツール: {tool.name}</summary>
-                    {tool.input && <pre>{tool.input}</pre>}
-                    {tool.output && <pre>{tool.output}</pre>}
-                  </details>
-                ))}
-              </div>
+              <details data-testid="tool-history" className="tool-history">
+                <summary>ツール実行 ({m.tools.length}件)</summary>
+                <ul className="tool-history-list">
+                  {m.tools.map((tool) => (
+                    <li key={tool.id} data-testid="tool-history-item" className="tool-history-item">
+                      <strong>{tool.name}</strong>
+                      {tool.input && <pre>{tool.input}</pre>}
+                      {tool.output && <pre>{tool.output}</pre>}
+                    </li>
+                  ))}
+                </ul>
+              </details>
             )}
             {m.contextUsage && (
               <p className="chat-context-usage" data-testid="chat-context-usage">
