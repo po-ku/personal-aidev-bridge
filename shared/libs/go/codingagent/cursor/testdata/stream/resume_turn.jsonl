@@ -1,0 +1,39 @@
+{"type":"system","subtype":"init","apiKeySource":"login","cwd":"/workspace/example","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","model":"Auto","permissionMode":"default"}
+{"type":"user","message":{"role":"user","content":[{"type":"text","text":"What exact word did I ask you to reply with in the previous turn? Answer in one word."}]},"session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd"}
+{"type":"thinking","subtype":"delta","text":"I'm we","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196125908}
+{"type":"thinking","subtype":"delta","text":"ighing wh","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196125910}
+{"type":"thinking","subtype":"delta","text":"ether to","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196125911}
+{"type":"thinking","subtype":"delta","text":" reply in Japanese,","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196125911}
+{"type":"thinking","subtype":"delta","text":" since the user asked for a","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196125911}
+{"type":"thinking","subtype":"delta","text":" single word answer and","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196125911}
+{"type":"thinking","subtype":"delta","text":" I","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196125912}
+{"type":"thinking","subtype":"delta","text":"'d previously set","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126960}
+{"type":"thinking","subtype":"delta","text":" a","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126960}
+{"type":"thinking","subtype":"delta","text":"side the Japanese requ","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126961}
+{"type":"thinking","subtype":"delta","text":"irement for","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126961}
+{"type":"thinking","subtype":"delta","text":" that.","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126961}
+{"type":"thinking","subtype":"delta","text":" The word is PONG, and","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126961}
+{"type":"thinking","subtype":"delta","text":" I","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126961}
+{"type":"thinking","subtype":"delta","text":"'m consid","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126961}
+{"type":"thinking","subtype":"delta","text":"ering how to","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126962}
+{"type":"thinking","subtype":"delta","text":" re","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126962}
+{"type":"thinking","subtype":"delta","text":"concile the","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126962}
+{"type":"thinking","subtype":"delta","text":" English word","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126962}
+{"type":"thinking","subtype":"delta","text":" with the language rule.","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126962}
+{"type":"thinking","subtype":"delta","text":"\n\n","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126962}
+{"type":"thinking","subtype":"delta","text":"I'm sett","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126962}
+{"type":"thinking","subtype":"delta","text":"ling on \"PONG\" as","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126962}
+{"type":"thinking","subtype":"delta","text":" the answer, since the question is","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126962}
+{"type":"thinking","subtype":"delta","text":" about that","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126962}
+{"type":"thinking","subtype":"delta","text":" liter","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126962}
+{"type":"thinking","subtype":"delta","text":"al word and a","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126963}
+{"type":"thinking","subtype":"delta","text":" one-word re","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126963}
+{"type":"thinking","subtype":"delta","text":"ply in","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126963}
+{"type":"thinking","subtype":"delta","text":" English is en","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126963}
+{"type":"thinking","subtype":"delta","text":"ough here","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126963}
+{"type":"thinking","subtype":"delta","text":".","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126963}
+{"type":"thinking","subtype":"delta","text":"\n\n","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126963}
+{"type":"thinking","subtype":"completed","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126963}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"PONG"}]},"session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","timestamp_ms":1796196126963}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"PONG"}]},"session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd"}
+{"type":"result","subtype":"success","duration_ms":4705,"duration_api_ms":4705,"is_error":false,"result":"PONG","session_id":"69d53f9e-a1ae-4371-ad98-cb823ae459bd","request_id":"458c74cf-0a87-418e-aa32-0a6b89a2d51b","usage":{"inputTokens":4,"outputTokens":204,"cacheReadTokens":15938,"cacheWriteTokens":300}}

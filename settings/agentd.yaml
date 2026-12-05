@@ -1,0 +1,16 @@
+# agentd configuration (arctic-tern server config).
+# Public API port is set by the -listen flag; agent_service.port is internal only.
+llm_gateway:
+  port: 14000
+  model_profiles_path: "settings/model_profiles.yaml"
+
+vault:
+  backends: [env, keyring]
+
+agent_service:
+  port: 3100
+
+log:
+  level: "info"
+  outputs:
+    - type: "stdout"

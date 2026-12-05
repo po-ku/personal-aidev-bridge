@@ -46,7 +46,12 @@ Usage: ./scripts/process/build.sh [OPTIONS]
 Builds the entire project and runs unit tests.
 Integration tests (under tests/) are excluded.
 
+Steps:
+  1. Root module (shared/libs/go/...): go test ./... and go build ./...
+  2. Features (features/{name}/go.mod): go test, then one binary bin/{name}
+
 Options:
+  --skip-frontend  Skip frontend build & tests (ensures placeholder dist/.gitkeep)
   --help           Show this help message
 
 Exit Codes:
@@ -62,8 +67,14 @@ EOF
 
 # --- Argument Parsing ---
 
+SKIP_FRONTEND=false
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --skip-frontend)
+            SKIP_FRONTEND=true
+            shift
+            ;;
         --help|-h)
             show_help
             exit 0
@@ -80,12 +91,64 @@ done
 FAILED=false
 
 # ============================================================
+# Frontend Build & Unit Test
+# ============================================================
+build_frontend() {
+    step "Frontend: features/web/web"
+    local dir="$PROJECT_ROOT/features/web/web"
+    mkdir -p "$dir/dist"
+    if [[ "$SKIP_FRONTEND" == "true" ]]; then
+        info "Skipping frontend (--skip-frontend). Placeholder dist/.gitkeep ensured."
+        touch "$dir/dist/.gitkeep"
+        return 0
+    fi
+    if [[ ! -f "$dir/package.json" ]]; then
+        warn "No package.json found under $dir; skipping frontend."
+        touch "$dir/dist/.gitkeep"
+        return 0
+    fi
+    cd "$dir"
+    if npm ci && npm run typecheck && npm test && npm run build; then
+        touch dist/.gitkeep
+        success "Frontend build and unit tests passed."
+    else
+        fail "Frontend build or unit tests failed."
+        FAILED=true
+        cd "$PROJECT_ROOT"
+        return 1
+    fi
+    cd "$PROJECT_ROOT"
+}
+
+# ============================================================
 # Go Build & Unit Test
 # ============================================================
 build_go() {
-    step "Go: Build & Unit Test"
-
+    # --- Root module (shared/libs/go/...) ---
+    # tests/ is a separate module, so ./... here does not include it.
+    step "Go: Root Module"
     cd "$PROJECT_ROOT"
+
+    info "Running Go unit tests for the root module..."
+    if go test -v -count=1 ./...; then
+        success "Unit tests passed for the root module."
+    else
+        fail "Unit tests failed for the root module."
+        FAILED=true
+        return 1
+    fi
+
+    info "Building the root module..."
+    if go build ./...; then
+        success "Build succeeded for the root module."
+    else
+        fail "Build failed for the root module."
+        FAILED=true
+        return 1
+    fi
+
+    # --- Features (each feature is its own module with one binary) ---
+    step "Go: Features"
 
     # Ensure bin/ directory exists
     mkdir -p "$PROJECT_ROOT/bin"
@@ -126,7 +189,8 @@ build_go() {
 
         # --- Build ---
         info "Building $feature_name..."
-        if go build -o "$PROJECT_ROOT/bin/$feature_name" ./...; then
+        # Each feature has one main package at its root; -o needs a single package.
+        if go build -o "$PROJECT_ROOT/bin/$feature_name" .; then
             success "Build succeeded for $feature_name → bin/$feature_name"
         else
             fail "Build failed for $feature_name."
@@ -156,7 +220,7 @@ main() {
 
     local start_time=$SECONDS
 
-    build_go
+    build_frontend && build_go
 
     local elapsed=$(( SECONDS - start_time ))
     echo ""

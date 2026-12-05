@@ -1,0 +1,5 @@
+category_id: security-boundary
+title: Security boundary for the bridge
+description: Tailscale isolation, shared-token web auth, agentd loopback-only
+created_at: 2026-12-05T07:06:10.70902795Z
+last_updated: 2026-12-05T07:06:10.70902795Z

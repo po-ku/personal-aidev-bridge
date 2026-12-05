@@ -1,0 +1,5 @@
+category_id: module-architecture
+title: Multi-module directory architecture
+description: Go multi-module layout, feature binaries, and one-way dependency boundaries
+created_at: 2026-12-05T07:06:10.662293874Z
+last_updated: 2026-12-05T07:06:10.662293874Z

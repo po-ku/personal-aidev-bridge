@@ -1,0 +1,446 @@
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { ApiError, discardSession, listSessions, SessionInfo } from "./api/client";
+import { disableBrowserPush, enableBrowserPush, getVapidConfig } from "./api/push";
+import {
+  cancelTurn,
+  ChatMessage,
+  createSession,
+  getSessionHistory,
+  SandboxMode,
+  sendMessageStream,
+  StreamEvent,
+  TokenUsage,
+  ToolBlock,
+} from "./api/sessions";
+import { addWorkspace, listWorkspaces, removeWorkspace, Workspace } from "./api/workspaces";
+import { ChatView } from "./components/ChatView";
+import { NewSessionForm } from "./components/NewSessionForm";
+import { isAbsoluteWorkspace } from "./workspace/workspace";
+
+type State =
+  | { kind: "idle" }
+  | { kind: "loading"; workDir: string }
+  | { kind: "ready"; workDir: string; sessions: SessionInfo[] }
+  | { kind: "error"; workDir: string; message: string }
+  | { kind: "login" };
+
+export function App() {
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [newWsName, setNewWsName] = useState("");
+  const [newWsPath, setNewWsPath] = useState("");
+  const [wsError, setWsError] = useState<string | null>(null);
+  const [inputWorkDir, setInputWorkDir] = useState("");
+  const [state, setState] = useState<State>({ kind: "idle" });
+  const [selectedSession, setSelectedSession] = useState<SessionInfo | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [streaming, setStreaming] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const [usage, setUsage] = useState<TokenUsage | null>(null);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushPublicKey, setPushPublicKey] = useState("");
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushError, setPushError] = useState<string | null>(null);
+
+  const activeWorkDirRef = useRef("");
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    void listWorkspaces()
+      .then((list) => setWorkspaces(list))
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 401) {
+          setState({ kind: "login" });
+        }
+      });
+    void getVapidConfig()
+      .then((cfg) => {
+        if (cfg.enabled) {
+          setPushEnabled(true);
+          setPushPublicKey(cfg.public_key);
+        }
+      })
+      .catch(() => {
+        // Push is optional; hide toggle when config cannot be loaded.
+      });
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  async function handlePushToggle() {
+    setPushError(null);
+    setPushBusy(true);
+    try {
+      if (pushSubscribed) {
+        await disableBrowserPush();
+        setPushSubscribed(false);
+      } else {
+        await enableBrowserPush(pushPublicKey);
+        setPushSubscribed(true);
+      }
+    } catch (err) {
+      setPushError(err instanceof Error ? err.message : "Push 設定に失敗しました");
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  function resetChat() {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setSelectedSession(null);
+    setMessages([]);
+    setStreaming(false);
+    setChatError(null);
+    setUsage(null);
+  }
+
+  async function loadWorkspace(workDir: string) {
+    activeWorkDirRef.current = workDir;
+    resetChat();
+    setState({ kind: "loading", workDir });
+    try {
+      const sessions = await listSessions(workDir);
+      if (activeWorkDirRef.current !== workDir) {
+        return;
+      }
+      setState({ kind: "ready", workDir, sessions });
+    } catch (err) {
+      if (activeWorkDirRef.current !== workDir) {
+        return;
+      }
+      if (err instanceof ApiError && err.status === 401) {
+        setState({ kind: "login" });
+        return;
+      }
+      setState({
+        kind: "error",
+        workDir,
+        message: err instanceof Error ? err.message : "セッション一覧の取得に失敗しました",
+      });
+    }
+  }
+
+  function handleSwitch(e: FormEvent) {
+    e.preventDefault();
+    const trimmed = inputWorkDir.trim();
+    if (!isAbsoluteWorkspace(trimmed)) {
+      resetChat();
+      setState({
+        kind: "error",
+        workDir: trimmed,
+        message: "ワークスペースは絶対パス（/ で始まるパス）を指定してください",
+      });
+      return;
+    }
+    void loadWorkspace(trimmed);
+  }
+
+  async function handleDiscard(id: string, workDir: string) {
+    try {
+      await discardSession(id, workDir);
+      if (selectedSession?.id === id) {
+        resetChat();
+      }
+      const sessions = await listSessions(workDir);
+      if (activeWorkDirRef.current === workDir) {
+        setState({ kind: "ready", workDir, sessions });
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setState({ kind: "login" });
+        return;
+      }
+      setState({
+        kind: "error",
+        workDir,
+        message: err instanceof Error ? err.message : "破棄に失敗しました",
+      });
+    }
+  }
+
+  async function handleCreateSession(sandboxMode: SandboxMode) {
+    if (state.kind !== "ready") {
+      return;
+    }
+    const workDir = state.workDir;
+    try {
+      const created = await createSession(workDir, { sandboxMode });
+      const sessions = await listSessions(workDir);
+      if (activeWorkDirRef.current !== workDir) {
+        return;
+      }
+      setState({ kind: "ready", workDir, sessions });
+      resetChat();
+      setSelectedSession(created);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setState({ kind: "login" });
+        return;
+      }
+      setChatError(err instanceof Error ? err.message : "セッションの作成に失敗しました");
+    }
+  }
+
+  async function handleSelectSession(sess: SessionInfo) {
+    if (state.kind !== "ready") {
+      return;
+    }
+    const workDir = state.workDir;
+    resetChat();
+    setSelectedSession(sess);
+    try {
+      const history = await getSessionHistory(sess.id, workDir);
+      if (activeWorkDirRef.current !== workDir) {
+        return;
+      }
+      setMessages(history);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setState({ kind: "login" });
+        return;
+      }
+      setChatError(err instanceof Error ? err.message : "履歴の取得に失敗しました");
+    }
+  }
+
+  async function handleSendMessage(text: string) {
+    if (!selectedSession || state.kind !== "ready") {
+      return;
+    }
+    const workDir = state.workDir;
+    const sessID = selectedSession.id;
+    const userMsg: ChatMessage = { id: `u-${Date.now()}`, role: "user", content: text };
+    const assistantID = `a-${Date.now()}`;
+    const assistantMsg: ChatMessage = { id: assistantID, role: "assistant", content: "", tools: [] };
+
+    setChatError(null);
+    setMessages((prev) => [...prev, userMsg, assistantMsg]);
+    setStreaming(true);
+
+    const ac = new AbortController();
+    abortRef.current = ac;
+
+    const applyEvent = (ev: StreamEvent) => {
+      if (ev.type === "text") {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === assistantID ? { ...m, content: m.content + ev.content } : m)),
+        );
+      } else if (ev.type === "tool_use") {
+        const block: ToolBlock = {
+          id: ev.tool_call_id || `tool-${Date.now()}`,
+          name: ev.tool_name,
+          input: ev.tool_input ? JSON.stringify(ev.tool_input) : undefined,
+        };
+        setMessages((prev) =>
+          prev.map((m) => (m.id === assistantID ? { ...m, tools: [...(m.tools ?? []), block] } : m)),
+        );
+      } else if (ev.type === "tool_result") {
+        setMessages((prev) =>
+          prev.map((m) => {
+            if (m.id !== assistantID) return m;
+            const tools = (m.tools ?? []).map((t) =>
+              t.id === ev.tool_call_id ? { ...t, output: ev.content } : t,
+            );
+            return { ...m, tools };
+          }),
+        );
+      } else if (ev.type === "result") {
+        if (ev.usage) {
+          setUsage(ev.usage);
+        }
+      } else if (ev.type === "error") {
+        setChatError(ev.content);
+      }
+    };
+
+    try {
+      await sendMessageStream(sessID, workDir, text, applyEvent, ac.signal);
+    } catch (err) {
+      if (ac.signal.aborted) {
+        return;
+      }
+      if (err instanceof ApiError && err.status === 401) {
+        setState({ kind: "login" });
+        return;
+      }
+      setChatError(err instanceof Error ? err.message : "メッセージ送信に失敗しました");
+    } finally {
+      if (abortRef.current === ac) {
+        abortRef.current = null;
+        setStreaming(false);
+      }
+    }
+  }
+
+  async function handleCancelTurn() {
+    if (!selectedSession) {
+      return;
+    }
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setStreaming(false);
+    try {
+      await cancelTurn(selectedSession.id);
+    } catch (err) {
+      setChatError(err instanceof Error ? err.message : "キャンセルに失敗しました");
+    }
+  }
+
+  async function handleAddWorkspace(e: FormEvent) {
+    e.preventDefault();
+    setWsError(null);
+    try {
+      const added = await addWorkspace(newWsName.trim(), newWsPath.trim());
+      setWorkspaces((prev) => [...prev, added]);
+      setNewWsName("");
+      setNewWsPath("");
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setState({ kind: "login" });
+        return;
+      }
+      setWsError(err instanceof Error ? err.message : "ワークスペースの登録に失敗しました");
+    }
+  }
+
+  async function handleRemoveWorkspace(name: string) {
+    setWsError(null);
+    try {
+      await removeWorkspace(name);
+      setWorkspaces((prev) => prev.filter((w) => w.name !== name));
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setState({ kind: "login" });
+        return;
+      }
+      setWsError(err instanceof Error ? err.message : "ワークスペースの解除に失敗しました");
+    }
+  }
+
+  if (state.kind === "login") {
+    return (
+      <main key="login-view">
+        <h1>ログイン</h1>
+        <form method="post" action="/login">
+          <label htmlFor="token">トークン</label>
+          <input key="login-token" id="token" type="password" name="token" aria-label="トークン" required />
+          <button type="submit">ログイン</button>
+        </form>
+      </main>
+    );
+  }
+
+  return (
+    <main key="app-view">
+      <h1>personal-aidev-bridge</h1>
+
+      {pushEnabled && (
+        <section aria-label="Push 通知">
+          <button
+            type="button"
+            data-testid="push-toggle-btn"
+            disabled={pushBusy}
+            onClick={() => void handlePushToggle()}
+          >
+            {pushSubscribed ? "通知をオフ" : "通知をオン"}
+          </button>
+          {pushError && <p role="alert">{pushError}</p>}
+        </section>
+      )}
+
+      <section aria-label="登録済みワークスペース">
+        {workspaces.length > 0 && (
+          <ul>
+            {workspaces.map((ws) => (
+              <li key={ws.name}>
+                <button
+                  type="button"
+                  data-testid={`ws-select-${ws.name}`}
+                  onClick={() => {
+                    setInputWorkDir(ws.path);
+                    void loadWorkspace(ws.path);
+                  }}
+                >
+                  {ws.name} ({ws.path})
+                </button>
+                <button
+                  type="button"
+                  aria-label={`解除 ${ws.name}`}
+                  onClick={() => void handleRemoveWorkspace(ws.name)}
+                >
+                  解除
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form onSubmit={(e) => void handleAddWorkspace(e)}>
+          <input
+            aria-label="ワークスペース名"
+            placeholder="名前"
+            value={newWsName}
+            onChange={(e) => setNewWsName(e.target.value)}
+          />
+          <input
+            aria-label="ワークスペースパス"
+            placeholder="/abs/path"
+            value={newWsPath}
+            onChange={(e) => setNewWsPath(e.target.value)}
+          />
+          <button type="submit">追加</button>
+        </form>
+        {wsError && <p role="alert">{wsError}</p>}
+      </section>
+
+      <form onSubmit={handleSwitch}>
+        <label htmlFor="workspace-input">ワークスペース</label>
+        <input
+          id="workspace-input"
+          aria-label="ワークスペース"
+          value={inputWorkDir}
+          onChange={(e) => setInputWorkDir(e.target.value)}
+        />
+        <button type="submit">切替</button>
+      </form>
+
+      {state.kind === "loading" && <p>読み込み中...</p>}
+      {state.kind === "error" && <p role="alert">{state.message}</p>}
+
+      {state.kind === "ready" && (
+        <>
+          <NewSessionForm disabled={streaming} onCreate={handleCreateSession} />
+          <ul>
+            {state.sessions.map((s) => (
+              <li key={s.id}>
+                <button type="button" onClick={() => void handleSelectSession(s)}>
+                  {s.id} ({s.agent_name} / {s.status}) - {s.work_dir}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`破棄 ${s.id}`}
+                  onClick={() => void handleDiscard(s.id, state.workDir)}
+                >
+                  破棄
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {selectedSession && (
+        <ChatView
+          session={selectedSession}
+          messages={messages}
+          streaming={streaming}
+          error={chatError}
+          usage={usage}
+          onSend={(text) => void handleSendMessage(text)}
+          onCancel={() => void handleCancelTurn()}
+        />
+      )}
+    </main>
+  );
+}

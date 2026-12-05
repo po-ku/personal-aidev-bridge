@@ -1,0 +1,9 @@
+{
+  "name": "personal-aidev-bridge",
+  "short_name": "PAB",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#111111",
+  "description": "Mobile bridge for Cursor Headless coding agents"
+}

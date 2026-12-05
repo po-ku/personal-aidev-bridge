@@ -1,0 +1,15 @@
+# Model profiles configuration for arctic-tern LLM Gateway.
+# Copy or override via -config when adding provider credentials.
+default_profile:
+  provider: "openai"
+  model: "gpt-4o"
+
+providers:
+  openai:
+    api_keys:
+      - name: "default"
+        models:
+          - name: "gpt-4o"
+
+coding_agents:
+  cursor: {}
