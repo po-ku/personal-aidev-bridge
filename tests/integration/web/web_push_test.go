@@ -28,20 +28,26 @@ func TestWebPushPWAAssetsAndGracefulDisabled(t *testing.T) {
 	defer fakeAgentd.Close()
 
 	var logs syncBuf
-	webURL, stop := startWebWith(t, fakeAgentd.URL, webOpts{logBuf: &logs})
+	// Clear host VAPID env so this process cannot inherit an enabled Push config.
+	webURL, stop := startWebWith(t, fakeAgentd.URL, webOpts{
+		logBuf: &logs,
+		extraEnv: []string{
+			"PAB_VAPID_PUBLIC_KEY=",
+			"PAB_VAPID_PRIVATE_KEY=",
+		},
+	})
 	defer stop()
 
-	client := loggedInClient(t, webURL)
-
+	// PWA assets must be public (no session). Auth redirects break SW registration on devices.
 	for _, path := range []string{"/manifest.webmanifest", "/sw.js"} {
-		resp, err := client.Get(webURL + path)
+		resp, err := http.Get(webURL + path)
 		if err != nil {
-			t.Fatalf("GET %s: %v", path, err)
+			t.Fatalf("GET %s (no cookie): %v", path, err)
 		}
 		body, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("GET %s status=%d body=%s", path, resp.StatusCode, string(body))
+			t.Fatalf("GET %s (no cookie) status=%d body=%s", path, resp.StatusCode, string(body))
 		}
 		if len(body) == 0 {
 			t.Fatalf("GET %s returned empty body", path)
@@ -55,6 +61,8 @@ func TestWebPushPWAAssetsAndGracefulDisabled(t *testing.T) {
 			}
 		}
 	}
+
+	client := loggedInClient(t, webURL)
 
 	resp, err := client.Get(webURL + "/api/web/push/vapid-public-key")
 	if err != nil {
