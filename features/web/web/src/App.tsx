@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { ApiError, discardSession, listSessions, SessionInfo } from "./api/client";
+import { disableBrowserPush, enableBrowserPush, getVapidConfig } from "./api/push";
 import {
   cancelTurn,
   ChatMessage,
@@ -35,6 +36,11 @@ export function App() {
   const [streaming, setStreaming] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [usage, setUsage] = useState<TokenUsage | null>(null);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushPublicKey, setPushPublicKey] = useState("");
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushError, setPushError] = useState<string | null>(null);
 
   const activeWorkDirRef = useRef("");
   const abortRef = useRef<AbortController | null>(null);
@@ -47,10 +53,38 @@ export function App() {
           setState({ kind: "login" });
         }
       });
+    void getVapidConfig()
+      .then((cfg) => {
+        if (cfg.enabled) {
+          setPushEnabled(true);
+          setPushPublicKey(cfg.public_key);
+        }
+      })
+      .catch(() => {
+        // Push is optional; hide toggle when config cannot be loaded.
+      });
     return () => {
       abortRef.current?.abort();
     };
   }, []);
+
+  async function handlePushToggle() {
+    setPushError(null);
+    setPushBusy(true);
+    try {
+      if (pushSubscribed) {
+        await disableBrowserPush();
+        setPushSubscribed(false);
+      } else {
+        await enableBrowserPush(pushPublicKey);
+        setPushSubscribed(true);
+      }
+    } catch (err) {
+      setPushError(err instanceof Error ? err.message : "Push 設定に失敗しました");
+    } finally {
+      setPushBusy(false);
+    }
+  }
 
   function resetChat() {
     abortRef.current?.abort();
@@ -301,6 +335,20 @@ export function App() {
   return (
     <main key="app-view">
       <h1>personal-aidev-bridge</h1>
+
+      {pushEnabled && (
+        <section aria-label="Push 通知">
+          <button
+            type="button"
+            data-testid="push-toggle-btn"
+            disabled={pushBusy}
+            onClick={() => void handlePushToggle()}
+          >
+            {pushSubscribed ? "通知をオフ" : "通知をオン"}
+          </button>
+          {pushError && <p role="alert">{pushError}</p>}
+        </section>
+      )}
 
       <section aria-label="登録済みワークスペース">
         {workspaces.length > 0 && (

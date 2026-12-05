@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, discardSession, listSessions, SessionInfo } from "./api/client";
+import { disableBrowserPush, enableBrowserPush, getVapidConfig } from "./api/push";
 import { cancelTurn, createSession, getSessionHistory, sendMessageStream } from "./api/sessions";
 import { addWorkspace, listWorkspaces, removeWorkspace } from "./api/workspaces";
 import { App } from "./App";
@@ -35,6 +36,16 @@ vi.mock("./api/sessions", async (importOriginal) => {
   };
 });
 
+vi.mock("./api/push", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./api/push")>();
+  return {
+    ...actual,
+    getVapidConfig: vi.fn(),
+    enableBrowserPush: vi.fn(),
+    disableBrowserPush: vi.fn(),
+  };
+});
+
 const listSessionsMock = vi.mocked(listSessions);
 const discardSessionMock = vi.mocked(discardSession);
 const createSessionMock = vi.mocked(createSession);
@@ -44,6 +55,9 @@ const cancelTurnMock = vi.mocked(cancelTurn);
 const listWorkspacesMock = vi.mocked(listWorkspaces);
 const addWorkspaceMock = vi.mocked(addWorkspace);
 const removeWorkspaceMock = vi.mocked(removeWorkspace);
+const getVapidConfigMock = vi.mocked(getVapidConfig);
+const enableBrowserPushMock = vi.mocked(enableBrowserPush);
+const disableBrowserPushMock = vi.mocked(disableBrowserPush);
 
 function deferred<T>() {
   let resolve!: (val: T) => void;
@@ -59,6 +73,7 @@ describe("App", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     listWorkspacesMock.mockResolvedValue([]);
+    getVapidConfigMock.mockResolvedValue({ enabled: false });
   });
 
   it("switches workspaces and lists only the target workspace sessions", async () => {
@@ -226,5 +241,38 @@ describe("App", () => {
     await waitFor(() => {
       expect(screen.queryByTestId("ws-select-proj-a")).not.toBeInTheDocument();
     });
+  });
+
+  it("shows push toggle only when VAPID is enabled and toggles subscription", async () => {
+    getVapidConfigMock.mockResolvedValue({ enabled: true, public_key: "pk" });
+    enableBrowserPushMock.mockResolvedValue({
+      endpoint: "https://push.example/1",
+      keys: { p256dh: "p", auth: "a" },
+    });
+    disableBrowserPushMock.mockResolvedValue(undefined);
+
+    render(<App />);
+    const toggle = await screen.findByTestId("push-toggle-btn");
+    expect(toggle).toHaveTextContent("通知をオン");
+
+    fireEvent.click(toggle);
+    await waitFor(() => {
+      expect(enableBrowserPushMock).toHaveBeenCalledWith("pk");
+      expect(screen.getByTestId("push-toggle-btn")).toHaveTextContent("通知をオフ");
+    });
+
+    fireEvent.click(screen.getByTestId("push-toggle-btn"));
+    await waitFor(() => {
+      expect(disableBrowserPushMock).toHaveBeenCalled();
+      expect(screen.getByTestId("push-toggle-btn")).toHaveTextContent("通知をオン");
+    });
+  });
+
+  it("hides push toggle when VAPID is disabled", async () => {
+    render(<App />);
+    await waitFor(() => {
+      expect(getVapidConfigMock).toHaveBeenCalled();
+    });
+    expect(screen.queryByTestId("push-toggle-btn")).not.toBeInTheDocument();
   });
 });
