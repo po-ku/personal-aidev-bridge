@@ -19,20 +19,26 @@
 
 ### 2.1 必須要件 (Must Have)
 
-- **REQ-U1: 応答末尾のコンテキスト使用率表示**
-  - ターン完了（SSE `result`）時、当該アシスタント応答の**末尾**にコンテキスト使用率を表示すること。
-  - 表示形式の例: `context: 42% (84,000 / 200,000)`（パーセントは整数丸め可）。分子は `input_tokens`（`backlog:9a2aeae6-38e9-4f91-84f5-ab1f038890ca`）、分母は設定可能なコンテキスト上限。
+- **REQ-U1: 応答末尾のコンテキスト使用率（概算）表示**
+  - ターン完了（SSE `result`）時、当該アシスタント応答の**末尾**にコンテキスト使用率の**概算**を表示すること。
+  - **計算（方針 A）**:
+    - 分子 `used = (input_tokens ?? 0) + (cached_input_tokens ?? 0)`（Cursor CLI の `inputTokens` + `cacheReadTokens`。IDE の内部 `totalTokensUsed` とは一致しない近似）
+    - 分母 `window` = フロント定数（既定 **200000**。設定で上書き可能ならそれに従う）
+    - パーセント = `round(used / window * 100)`（整数）。`window <= 0` または usage 欠落時は非表示
+  - 表示形式の例: `概算 context: 42% (84,000 / 200,000)`。IDE と同一ではない旨が分かる短い注記（「概算」で可）。
   - ヘッダの絶対トークン表示は残してよいが、使用率の主表示は応答末尾とする。
-  - 上限未設定・usage 欠落時は使用率を出さず、既存どおり安全に省略すること。
+  - 決着: `backlog:9a2aeae6-38e9-4f91-84f5-ab1f038890ca`
 
 - **REQ-S1: ストリーム keep-alive**
   - 長時間の無音区間でも中間経路（ブラウザ・Tailscale・プロキシ）が idle 切断しにくいよう、SSE 経路で定期的な keep-alive（SSE comment、または既存 `progress` イベントのクライアント透過）を確保すること。
   - クライアントは keep-alive を本文に表示しないこと。
 
 - **REQ-S2: 不意切断時の follow 再接続**
-  - ストリーミング中にネットワーク切断やストリーム異常終了（利用者の明示キャンセル以外）が起きたとき、可能な範囲で `GET .../follow`（または同等の追従 API）へ再接続し、同一ターンの続きを表示すること（`backlog:0367bab5-0ffe-4d8c-8e5e-73228c91f178`）。
-  - 再接続不能時は既存どおりエラーを表示し、履歴再取得で最新状態へ寄せられること。
+  - ストリーミング中にネットワーク切断やストリーム異常終了（利用者の明示キャンセル以外）が起きたとき、`GET /api/v1/sessions/{id}/events?from=<lastEventIndex>`（arctic-tern Follow API、`Accept: text/event-stream`）へ再接続し、同一ターンの続きを表示すること。
+  - 再接続不能時（例: 409 `no active turn`）は履歴再取得で最新状態へ寄せ、必要ならエラーを表示すること。
   - 本仕様の必須範囲は「送信後ストリーム中の不意切断復旧」とする。画面リロード後の自動追従は任意（REQ-SO1）。
+  - web↔agentd の HTTP 自体に WriteTimeout は無い（調査済み）。切断候補は外側 idle とターン壁時計 3600s。keep-alive + follow で外側 idle に備える。
+  - 決着: `backlog:0367bab5-0ffe-4d8c-8e5e-73228c91f178`
 
 - **REQ-K1: 行頭 `/` のスキルサジェスト**
   - コンポーザーで**現在行の行頭**が `/` のとき、ワークスペース内スキル候補をポップアップ表示すること。
@@ -59,7 +65,7 @@
 
 - 会話状態は引き続き `agentd` 側に置き、`features/web` は認証・SPA・補助 API（workspaces / push / skills）と透過プロキシに留める。
 - スキルの**実行エンジン自体**は Cursor CLI / agentd に任せる。Web UI は候補提示とテキスト挿入のみ。
-- コンテキスト上限の正確なモデルメタ取得は本仕様では必須としない（`backlog:9a2aeae6-38e9-4f91-84f5-ab1f038890ca`）。
+- コンテキスト上限の正確なモデルメタ／IDE 同一グラフは対象外（方針 A の概算で決着済み）。
 
 ---
 
@@ -70,12 +76,12 @@
 ```mermaid
 flowchart LR
   R[SSE result.usage] --> A[App: setUsage / message meta]
-  C[context_window 設定] --> U[使用率 = input / window]
+  C[context_window 既定 200000] --> U["概算% = round((input+cacheRead)/window*100)"]
   A --> U
-  U --> M[アシスタントメッセージ末尾に表示]
+  U --> M[アシスタントメッセージ末尾に「概算」付きで表示]
 ```
 
-- `TokenUsage` に加え、フロントまたは web 設定から `context_window`（既定例: 200000）を参照。
+- `TokenUsage` に `cached_input_tokens`（および必要なら `cache_creation_input_tokens`）を追加し、SSE `result.usage` から取り込む。
 - 使用率はターン完了時にそのアシスタントメッセージのメタとして保持し、`ChatView` で本文の下に `data-testid="chat-context-usage"` 等で描画。
 - ヘッダの既存 `chat-usage` は互換のため維持可。
 
@@ -90,18 +96,18 @@ sequenceDiagram
   SPA->>Web: POST .../messages (SSE)
   loop ストリーム
     Agentd-->>SPA: text / tool / progress
-    Note over Web,Agentd: 無音時は keep-alive
+    Note over Web: 無音時は SSE comment keep-alive
   end
   alt 不意切断
-    SPA->>Web: GET .../follow (再接続)
+    SPA->>Web: GET .../events?from=N
     Web->>Agentd: 透過
     Agentd-->>SPA: 続きの SSE
   end
 ```
 
-1. **Keep-alive**: arctic-tern の tool heartbeat / progress を SPA が無視せず接続維持に使う。必要なら web プロキシで SSE comment（`: ping`）を定期 flush。クライアントパーサは comment / 未知イベントをスキップ。
-2. **Follow 再接続**: `sessions.ts` に follow クライアントを追加。`App.tsx` で Abort 以外の切断時に再接続（回数上限・backoff）。キャンセルボタンによる中断では再接続しない。
-3. **観測**: 切断時にフロント／サーバで理由（abort / network / EOF）をログし、再現しやすくする。
+1. **Keep-alive**: web の SSE 応答ラッパで無音時に SSE comment（`: ping`）を定期 flush（目安 15s）。クライアントパーサは comment / 未知 `type`（`progress` 含む）を本文に出さない。
+2. **Follow 再接続**: `sessions.ts` に `GET .../events?from=` クライアントを追加。論理イベント index（SSE `id:`）を追跡。`App.tsx` で Abort 以外の切断時に再接続（回数上限・backoff）。キャンセルでは再接続しない。
+3. **観測**: 切断時にフロントで理由（abort / network / EOF）をログし、再現しやすくする。
 
 ### 3.3 スキルサジェスト (REQ-K1 / REQ-K2)
 
@@ -167,7 +173,8 @@ sequenceDiagram
 
 ---
 
-## 6. 仮の決定・確認事項
+## 6. 決定事項（決着済み）
 
-- コンテキスト使用率の分母: `backlog:9a2aeae6-38e9-4f91-84f5-ab1f038890ca`
-- 長応答切断の再接続範囲: `backlog:0367bab5-0ffe-4d8c-8e5e-73228c91f178`
+- コンテキスト使用率: 方針 A（`input + cacheRead` / 既定 200k、表示に「概算」）— `backlog:9a2aeae6-38e9-4f91-84f5-ab1f038890ca`
+- 長応答切断: keep-alive + ストリーム中の `/events` 再接続（リロード後追従は任意）— `backlog:0367bab5-0ffe-4d8c-8e5e-73228c91f178`
+- web↔agentd アプリ側タイムアウト: 実質なし（確認済み）
