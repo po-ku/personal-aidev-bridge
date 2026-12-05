@@ -45,12 +45,23 @@ func NewGuard(token string) (*Guard, error) {
 	}, nil
 }
 
+// publicPaths are reachable without a session cookie.
+// /sw.js and /manifest.webmanifest must stay open: browsers (especially iOS PWAs)
+// often fetch the Service Worker script without credentials, and an auth redirect
+// returns HTML that breaks registration — Push subscribe then never persists.
+var publicPaths = map[string]struct{}{
+	"/healthz":              {},
+	"/login":                {},
+	"/sw.js":                {},
+	"/manifest.webmanifest": {},
+}
+
 // Middleware rejects requests without a valid cookie.
 // API paths (/api/...) get 401; other paths get 303 to /login.
-// /login and /healthz pass through.
+// Public paths (login, healthz, PWA assets) pass through.
 func (g *Guard) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/healthz" || r.URL.Path == "/login" {
+		if _, ok := publicPaths[r.URL.Path]; ok {
 			next.ServeHTTP(w, r)
 			return
 		}

@@ -5,6 +5,9 @@ prompts/phases/*/branches/*/_runs/
 bin/
 tmp/
 
+# Runtime Web Push subscriptions (device endpoints; not source of truth for docs)
+settings/push_subscriptions.yaml
+
 # Web SPA build output and dependencies (keep the placeholder .gitkeep)
 features/web/web/dist/*
 !features/web/web/dist/.gitkeep

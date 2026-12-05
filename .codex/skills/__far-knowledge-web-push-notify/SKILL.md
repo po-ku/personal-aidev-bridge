@@ -4,7 +4,7 @@ kind: capability
 id: __far-knowledge-web-push-notify
 title: "Far-Knowledge: Web Push Notify"
 description: >-
-  Shared notify.Notifier contract, VAPID gating, SSE-proxy push trigger, webpush-go HTTPClient requirement.
+  Shared notify.Notifier contract, VAPID gating, SSE-proxy push trigger, deep-link URL, webpush-go HTTPClient.
 user_visible: false
 manual_only: false
 status: current
@@ -26,3 +26,15 @@ body: inline
 
 ## webpush-go caveat
 - `webpush-go` panics when `Options.HTTPClient` is nil; always pass `http.DefaultClient` or a custom client.
+
+## Deep-link URL
+- Web Push payload must include `work_dir` and a same-origin relative `url`.
+- `DeepLinkURL` in `features/web/internal/push` is the source of truth for `/?work_dir=...&session=...`.
+
+## Notify work_dir on message stream
+- `POST /api/v1/sessions/{id}/messages` must carry `?work_dir=` so the SSE proxy can populate `notify.Event.WorkDir`; without it deep links cannot restore the workspace.
+
+## SPA launch params
+- Launch keys are `work_dir` + `session`.
+- Unregistered `work_dir` must not auto-load.
+- `notificationclick` must only open same-origin relative URLs.

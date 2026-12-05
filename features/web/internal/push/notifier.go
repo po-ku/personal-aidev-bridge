@@ -63,6 +63,8 @@ func (n *WebPushNotifier) Notify(ctx context.Context, ev notify.Event) error {
 		"title":      ev.Title(),
 		"body":       ev.Body(),
 		"session_id": ev.SessionID,
+		"work_dir":   ev.WorkDir,
+		"url":        DeepLinkURL(ev.WorkDir, ev.SessionID),
 		"kind":       string(ev.Kind),
 	})
 	if err != nil {
@@ -83,14 +85,21 @@ func (n *WebPushNotifier) Notify(ctx context.Context, ev notify.Event) error {
 	var firstErr error
 	for _, sub := range subs {
 		status, err := send(ctx, payload, sub, opts)
+		// Always prefer status for 404/410 cleanup, even when send also returns an error body.
+		if status == http.StatusNotFound || status == http.StatusGone {
+			_ = n.Store.RemoveByEndpoint(sub.Endpoint)
+			continue
+		}
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
 			}
 			continue
 		}
-		if status == http.StatusNotFound || status == http.StatusGone {
-			_ = n.Store.RemoveByEndpoint(sub.Endpoint)
+		if status < 200 || status >= 300 {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("web push endpoint returned %d", status)
+			}
 		}
 	}
 	return firstErr
@@ -112,12 +121,17 @@ func defaultSend(ctx context.Context, payload []byte, sub Subscription, opts Sen
 		Subscriber:      opts.Subject,
 		VAPIDPublicKey:  opts.VAPIDPublicKey,
 		VAPIDPrivateKey: opts.VAPIDPrivateKey,
+		TTL:             60,
+		Urgency:         webpush.UrgencyHigh,
 		HTTPClient:      client,
 	})
 	if err != nil {
 		return 0, err
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, resp.Body)
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return resp.StatusCode, fmt.Errorf("web push status %d: %s", resp.StatusCode, string(body))
+	}
 	return resp.StatusCode, nil
 }

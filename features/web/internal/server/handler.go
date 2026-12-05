@@ -53,24 +53,36 @@ func newProxy(agentd *url.URL, notifier notify.Notifier) *httputil.ReverseProxy 
 	p := httputil.NewSingleHostReverseProxy(agentd)
 	p.FlushInterval = -1
 	p.ModifyResponse = func(resp *http.Response) error {
-		if resp.Request == nil || resp.Request.Method != http.MethodPost {
+		if resp.Request == nil {
 			return nil
 		}
 		path := resp.Request.URL.Path
-		if !strings.HasPrefix(path, "/api/v1/sessions/") || !strings.HasSuffix(path, "/messages") {
+		method := resp.Request.Method
+		isMessages := method == http.MethodPost &&
+			strings.HasPrefix(path, "/api/v1/sessions/") &&
+			strings.HasSuffix(path, "/messages")
+		isEvents := method == http.MethodGet &&
+			strings.HasPrefix(path, "/api/v1/sessions/") &&
+			strings.HasSuffix(path, "/events")
+		if !isMessages && !isEvents {
 			return nil
 		}
-		sessionID := strings.TrimSuffix(strings.TrimPrefix(path, "/api/v1/sessions/"), "/messages")
-		if sessionID == "" || strings.Contains(sessionID, "/") {
-			return nil
+
+		body := resp.Body
+		if isMessages {
+			sessionID := strings.TrimSuffix(strings.TrimPrefix(path, "/api/v1/sessions/"), "/messages")
+			if sessionID == "" || strings.Contains(sessionID, "/") {
+				return nil
+			}
+			workDir := resp.Request.URL.Query().Get("work_dir")
+			body = &sseNotifyReader{
+				ReadCloser: body,
+				notifier:   notifier,
+				sessionID:  sessionID,
+				workDir:    workDir,
+			}
 		}
-		workDir := resp.Request.URL.Query().Get("work_dir")
-		resp.Body = &sseNotifyReader{
-			ReadCloser: resp.Body,
-			notifier:   notifier,
-			sessionID:  sessionID,
-			workDir:    workDir,
-		}
+		resp.Body = wrapSSEKeepAlive(body, sseKeepAliveInterval)
 		return nil
 	}
 	return p

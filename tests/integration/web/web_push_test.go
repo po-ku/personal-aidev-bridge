@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,25 +28,41 @@ func TestWebPushPWAAssetsAndGracefulDisabled(t *testing.T) {
 	defer fakeAgentd.Close()
 
 	var logs syncBuf
-	webURL, stop := startWebWith(t, fakeAgentd.URL, webOpts{logBuf: &logs})
+	// Clear host VAPID env so this process cannot inherit an enabled Push config.
+	webURL, stop := startWebWith(t, fakeAgentd.URL, webOpts{
+		logBuf: &logs,
+		extraEnv: []string{
+			"PAB_VAPID_PUBLIC_KEY=",
+			"PAB_VAPID_PRIVATE_KEY=",
+		},
+	})
 	defer stop()
 
-	client := loggedInClient(t, webURL)
-
+	// PWA assets must be public (no session). Auth redirects break SW registration on devices.
 	for _, path := range []string{"/manifest.webmanifest", "/sw.js"} {
-		resp, err := client.Get(webURL + path)
+		resp, err := http.Get(webURL + path)
 		if err != nil {
-			t.Fatalf("GET %s: %v", path, err)
+			t.Fatalf("GET %s (no cookie): %v", path, err)
 		}
 		body, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("GET %s status=%d body=%s", path, resp.StatusCode, string(body))
+			t.Fatalf("GET %s (no cookie) status=%d body=%s", path, resp.StatusCode, string(body))
 		}
 		if len(body) == 0 {
 			t.Fatalf("GET %s returned empty body", path)
 		}
+		if path == "/sw.js" {
+			text := string(body)
+			for _, needle := range []string{"work_dir", "notificationclick", "openWindow"} {
+				if !strings.Contains(text, needle) {
+					t.Fatalf("sw.js missing %q", needle)
+				}
+			}
+		}
 	}
+
+	client := loggedInClient(t, webURL)
 
 	resp, err := client.Get(webURL + "/api/web/push/vapid-public-key")
 	if err != nil {
@@ -162,7 +179,7 @@ func TestWebPushSubscriptionPersistenceAndTrigger(t *testing.T) {
 		t.Fatalf("parse created session: %v (raw=%s)", err, string(createRaw))
 	}
 
-	drainMessageStream(t, client, webURL, created.SessionID)
+	drainMessageStream(t, client, webURL, created.SessionID, ws)
 	waitFor(t, 5*time.Second, func() bool { return pushHits.Load() >= 1 })
 	if pushHits.Load() < 1 {
 		t.Fatalf("expected push service hit after turn complete, hits=%d", pushHits.Load())
@@ -170,18 +187,18 @@ func TestWebPushSubscriptionPersistenceAndTrigger(t *testing.T) {
 
 	pushStatus.Store(http.StatusGone)
 	before := pushHits.Load()
-	drainMessageStream(t, client, webURL, created.SessionID)
+	drainMessageStream(t, client, webURL, created.SessionID, ws)
 	waitFor(t, 5*time.Second, func() bool { return pushHits.Load() > before && countSubscriptions(t, subsPath) == 0 })
 	if countSubscriptions(t, subsPath) != 0 {
 		t.Fatalf("expected subscription removed after 410, still have %d", countSubscriptions(t, subsPath))
 	}
 }
 
-func drainMessageStream(t *testing.T, client *http.Client, webURL, sessionID string) {
+func drainMessageStream(t *testing.T, client *http.Client, webURL, sessionID, workDir string) {
 	t.Helper()
 	msgReq, _ := http.NewRequest(
 		http.MethodPost,
-		webURL+"/api/v1/sessions/"+sessionID+"/messages",
+		webURL+"/api/v1/sessions/"+sessionID+"/messages?work_dir="+mustQueryEscape(workDir),
 		strings.NewReader(`{"content":[{"type":"text","text":"ping"}]}`),
 	)
 	msgReq.Header.Set("Content-Type", "application/json")
@@ -241,6 +258,10 @@ func mustYAMLString(t *testing.T, s string) string {
 		t.Fatalf("yaml marshal: %v", err)
 	}
 	return strings.TrimSpace(string(b))
+}
+
+func mustQueryEscape(s string) string {
+	return url.QueryEscape(s)
 }
 
 func waitFor(t *testing.T, timeout time.Duration, cond func() bool) {

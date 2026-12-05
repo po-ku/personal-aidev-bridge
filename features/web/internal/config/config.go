@@ -49,7 +49,7 @@ func Load(path string) (Config, error) {
 		cfg.VAPIDPrivateKeyEnv = "PAB_VAPID_PRIVATE_KEY"
 	}
 	if strings.TrimSpace(cfg.VAPIDSubject) == "" {
-		cfg.VAPIDSubject = "mailto:admin@localhost"
+		cfg.VAPIDSubject = "pab-web-push@example.com"
 	}
 	if err := validate(cfg); err != nil {
 		return Config{}, err

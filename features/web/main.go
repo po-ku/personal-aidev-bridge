@@ -17,6 +17,7 @@ import (
 	"github.com/po-ku/personal-aidev-bridge/features/web/internal/config"
 	"github.com/po-ku/personal-aidev-bridge/features/web/internal/push"
 	"github.com/po-ku/personal-aidev-bridge/features/web/internal/server"
+	"github.com/po-ku/personal-aidev-bridge/features/web/internal/skills"
 	"github.com/po-ku/personal-aidev-bridge/features/web/internal/workspaces"
 	"github.com/po-ku/personal-aidev-bridge/shared/libs/go/notify"
 )
@@ -66,6 +67,7 @@ func main() {
 	mux.Handle("/login", guard.LoginHandler())
 	mux.Handle("/api/web/workspaces", guard.Middleware(wsHandler))
 	mux.Handle("/api/web/workspaces/", guard.Middleware(wsHandler))
+	mux.Handle("/api/web/skills", guard.Middleware(skills.NewHandler()))
 	mux.Handle("/api/web/push/vapid-public-key", guard.Middleware(pushHandler))
 	mux.Handle("/api/web/push/subscriptions", guard.Middleware(pushHandler))
 	mux.Handle("/", guard.Middleware(server.NewHandler(agentdURL, dist, notifier)))

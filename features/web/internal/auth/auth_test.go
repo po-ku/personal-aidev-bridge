@@ -146,7 +146,7 @@ func TestMiddleware_HealthzAndLoginAreOpen(t *testing.T) {
 	h := g.Middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
-	for _, path := range []string{"/healthz", "/login"} {
+	for _, path := range []string{"/healthz", "/login", "/sw.js", "/manifest.webmanifest"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code != http.StatusOK {
