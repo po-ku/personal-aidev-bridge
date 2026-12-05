@@ -2,4 +2,4 @@ category_id: web-push-notify
 title: Shared notify abstraction and Web Push
 description: notify.Notifier contract, VAPID gating, SSE-proxy push trigger, webpush-go HTTPClient requirement
 created_at: 2026-12-05T07:06:10.756530073Z
-last_updated: 2026-12-05T07:06:10.756530073Z
+last_updated: 2026-12-05T14:08:37.451417731Z
