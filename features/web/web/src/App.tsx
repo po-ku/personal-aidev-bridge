@@ -65,10 +65,24 @@ export function App() {
   const [pushBusy, setPushBusy] = useState(false);
   const [pushError, setPushError] = useState<string | null>(null);
   const [launchError, setLaunchError] = useState<string | null>(null);
+  const [navOpen, setNavOpen] = useState(false);
 
   const activeWorkDirRef = useRef("");
   const abortRef = useRef<AbortController | null>(null);
   const lastEventIdRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!navOpen) {
+      return;
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setNavOpen(false);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [navOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -76,6 +90,7 @@ export function App() {
     async function openSessionChat(workDir: string, sess: SessionInfo) {
       abortRef.current?.abort();
       abortRef.current = null;
+      setNavOpen(false);
       setSelectedSession(sess);
       setMessages([]);
       setStreaming(false);
@@ -131,6 +146,7 @@ export function App() {
           return;
         }
         setState({ kind: "ready", workDir, sessions });
+        setNavOpen(false);
         if (sessionId) {
           const sess = sessions.find((s) => s.id === sessionId);
           if (sess) {
@@ -368,6 +384,7 @@ export function App() {
         return;
       }
       setState({ kind: "ready", workDir, sessions });
+      setNavOpen(false);
     } catch (err) {
       if (activeWorkDirRef.current !== workDir) {
         return;
@@ -451,6 +468,7 @@ export function App() {
     }
     const workDir = state.workDir;
     resetChat();
+    setNavOpen(false);
     setSelectedSession(sess);
     setUsage(sess.usage ?? null);
     try {
@@ -632,108 +650,132 @@ export function App() {
     );
   }
 
+  const jumpHref = selectedSession ? "#chat-composer" : "#page-bottom";
+
   return (
     <main key="app-view">
-      <h1>personal-aidev-bridge</h1>
+      <header className="app-top-bar">
+        <h1>personal-aidev-bridge</h1>
+        <button
+          type="button"
+          data-testid="nav-menu-toggle"
+          aria-expanded={navOpen}
+          aria-controls="nav-menu"
+          onClick={() => setNavOpen((open) => !open)}
+        >
+          メニュー
+        </button>
+        <a data-testid="jump-bottom" href={jumpHref}>
+          一番下へ
+        </a>
+      </header>
 
-      {pushEnabled && (
-        <section aria-label="Push 通知">
-          <button
-            type="button"
-            data-testid="push-toggle-btn"
-            disabled={pushBusy}
-            onClick={() => void handlePushToggle()}
-          >
-            {pushSubscribed ? "通知をオフ" : "通知をオン"}
-          </button>
-          {pushError && <p role="alert">{pushError}</p>}
+      <div
+        id="nav-menu"
+        data-testid="nav-menu"
+        role="region"
+        aria-label="セッションメニュー"
+        hidden={!navOpen}
+      >
+        {pushEnabled && (
+          <section aria-label="Push 通知">
+            <button
+              type="button"
+              data-testid="push-toggle-btn"
+              disabled={pushBusy}
+              onClick={() => void handlePushToggle()}
+            >
+              {pushSubscribed ? "通知をオフ" : "通知をオン"}
+            </button>
+            {pushError && <p role="alert">{pushError}</p>}
+          </section>
+        )}
+
+        <section aria-label="登録済みワークスペース">
+          {workspaces.length > 0 && (
+            <ul>
+              {workspaces.map((ws) => (
+                <li key={ws.name}>
+                  <button
+                    type="button"
+                    data-testid={`ws-select-${ws.name}`}
+                    onClick={() => {
+                      setInputWorkDir(ws.path);
+                      void loadWorkspace(ws.path);
+                    }}
+                  >
+                    {ws.name} ({ws.path})
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`解除 ${ws.name}`}
+                    onClick={() => void handleRemoveWorkspace(ws.name)}
+                  >
+                    解除
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form onSubmit={(e) => void handleAddWorkspace(e)}>
+            <input
+              aria-label="ワークスペース名"
+              placeholder="名前"
+              value={newWsName}
+              onChange={(e) => setNewWsName(e.target.value)}
+            />
+            <input
+              aria-label="ワークスペースパス"
+              placeholder="/abs/path"
+              value={newWsPath}
+              onChange={(e) => setNewWsPath(e.target.value)}
+            />
+            <button type="submit">追加</button>
+          </form>
+          {wsError && <p role="alert">{wsError}</p>}
+          {launchError && (
+            <p role="alert" data-testid="launch-error">
+              {launchError}
+            </p>
+          )}
         </section>
-      )}
 
-      <section aria-label="登録済みワークスペース">
-        {workspaces.length > 0 && (
-          <ul>
-            {workspaces.map((ws) => (
-              <li key={ws.name}>
-                <button
-                  type="button"
-                  data-testid={`ws-select-${ws.name}`}
-                  onClick={() => {
-                    setInputWorkDir(ws.path);
-                    void loadWorkspace(ws.path);
-                  }}
-                >
-                  {ws.name} ({ws.path})
-                </button>
-                <button
-                  type="button"
-                  aria-label={`解除 ${ws.name}`}
-                  onClick={() => void handleRemoveWorkspace(ws.name)}
-                >
-                  解除
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <form onSubmit={(e) => void handleAddWorkspace(e)}>
+        <form onSubmit={handleSwitch}>
+          <label htmlFor="workspace-input">ワークスペース</label>
           <input
-            aria-label="ワークスペース名"
-            placeholder="名前"
-            value={newWsName}
-            onChange={(e) => setNewWsName(e.target.value)}
+            id="workspace-input"
+            aria-label="ワークスペース"
+            value={inputWorkDir}
+            onChange={(e) => setInputWorkDir(e.target.value)}
           />
-          <input
-            aria-label="ワークスペースパス"
-            placeholder="/abs/path"
-            value={newWsPath}
-            onChange={(e) => setNewWsPath(e.target.value)}
-          />
-          <button type="submit">追加</button>
+          <button type="submit">切替</button>
         </form>
-        {wsError && <p role="alert">{wsError}</p>}
-        {launchError && (
-          <p role="alert" data-testid="launch-error">
-            {launchError}
-          </p>
+
+        {state.kind === "loading" && <p>読み込み中...</p>}
+        {state.kind === "error" && <p role="alert">{state.message}</p>}
+
+        {state.kind === "ready" && (
+          <>
+            <NewSessionForm disabled={streaming} onCreate={handleCreateSession} />
+            <ul>
+              {state.sessions.map((s) => (
+                <li key={s.id}>
+                  <button type="button" onClick={() => void handleSelectSession(s)}>
+                    {s.id} ({s.agent_name} / {s.status}) - {s.work_dir}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`破棄 ${s.id}`}
+                    onClick={() => void handleDiscard(s.id, state.workDir)}
+                  >
+                    破棄
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
-      </section>
-
-      <form onSubmit={handleSwitch}>
-        <label htmlFor="workspace-input">ワークスペース</label>
-        <input
-          id="workspace-input"
-          aria-label="ワークスペース"
-          value={inputWorkDir}
-          onChange={(e) => setInputWorkDir(e.target.value)}
-        />
-        <button type="submit">切替</button>
-      </form>
-
-      {state.kind === "loading" && <p>読み込み中...</p>}
-      {state.kind === "error" && <p role="alert">{state.message}</p>}
-
-      {state.kind === "ready" && (
-        <>
-          <NewSessionForm disabled={streaming} onCreate={handleCreateSession} />
-          <ul>
-            {state.sessions.map((s) => (
-              <li key={s.id}>
-                <button type="button" onClick={() => void handleSelectSession(s)}>
-                  {s.id} ({s.agent_name} / {s.status}) - {s.work_dir}
-                </button>
-                <button
-                  type="button"
-                  aria-label={`破棄 ${s.id}`}
-                  onClick={() => void handleDiscard(s.id, state.workDir)}
-                >
-                  破棄
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      </div>
 
       {selectedSession && state.kind === "ready" && (
         <ChatView
@@ -747,6 +789,8 @@ export function App() {
           onCancel={() => void handleCancelTurn()}
         />
       )}
+
+      <div id="page-bottom" />
     </main>
   );
 }

@@ -1,3 +1,35 @@
+.app-top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.app-top-bar h1 {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.app-top-bar [data-testid="nav-menu-toggle"],
+.app-top-bar [data-testid="jump-bottom"] {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+}
+
+[data-testid="nav-menu"]:not([hidden]) {
+  position: relative;
+  z-index: 5;
+  margin: 0.5rem 0 1rem;
+  padding: 0.75rem;
+  border: 1px solid #ccc;
+}
+
 .chat-message-body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

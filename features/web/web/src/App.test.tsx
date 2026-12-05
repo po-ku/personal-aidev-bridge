@@ -87,6 +87,33 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+function openNavMenu() {
+  const toggle = screen.getByTestId("nav-menu-toggle");
+  if (toggle.getAttribute("aria-expanded") !== "true") {
+    fireEvent.click(toggle);
+  }
+  expect(screen.getByTestId("nav-menu")).not.toHaveAttribute("hidden");
+}
+
+function closeNavMenu() {
+  const toggle = screen.getByTestId("nav-menu-toggle");
+  if (toggle.getAttribute("aria-expanded") === "true") {
+    fireEvent.click(toggle);
+  }
+  expect(screen.getByTestId("nav-menu")).toHaveAttribute("hidden");
+}
+
+/** Open menu, switch workspace, wait for auto-close (success), then reopen for menu actions. */
+async function switchWorkspace(path: string) {
+  openNavMenu();
+  fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: path } });
+  fireEvent.click(screen.getByRole("button", { name: "切替" }));
+  await waitFor(() => {
+    expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "false");
+  });
+  openNavMenu();
+}
+
 describe("App", () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -103,16 +130,53 @@ describe("App", () => {
     window.history.replaceState({}, "", "/");
   });
 
+  it("starts with nav menu closed and jump-bottom pointing at page-bottom", () => {
+    render(<App />);
+    expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByTestId("nav-menu")).toHaveAttribute("hidden");
+    const jump = screen.getByTestId("jump-bottom");
+    expect(jump).toHaveTextContent("一番下へ");
+    expect(jump).toHaveAttribute("href", "#page-bottom");
+    expect(document.getElementById("page-bottom")).not.toBeNull();
+  });
+
+  it("toggles nav menu open and closed", () => {
+    render(<App />);
+    openNavMenu();
+    expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByLabelText("ワークスペース")).toBeInTheDocument();
+    closeNavMenu();
+    expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("closes nav menu on Escape", () => {
+    render(<App />);
+    openNavMenu();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByTestId("nav-menu")).toHaveAttribute("hidden");
+  });
+
+  it("auto-closes nav menu after a successful workspace switch", async () => {
+    listSessionsMock.mockResolvedValueOnce([]);
+    render(<App />);
+    openNavMenu();
+    fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-a" } });
+    fireEvent.click(screen.getByRole("button", { name: "切替" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "false");
+    });
+    expect(listSessionsMock).toHaveBeenCalledWith("/ws-a");
+  });
+
   it("switches workspaces and lists only the target workspace sessions", async () => {
     listSessionsMock.mockResolvedValueOnce([
       { id: "SB", agent_name: "cursor", status: "active", work_dir: "/ws-b" },
     ]);
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-b" } });
-    fireEvent.click(screen.getByRole("button", { name: "切替" }));
-
-    expect(await screen.findByText(/SB/)).toBeInTheDocument();
+    await switchWorkspace("/ws-b");
+    expect(await screen.findByRole("button", { name: /^SB \(/ })).toBeInTheDocument();
     expect(listSessionsMock).toHaveBeenCalledWith("/ws-b");
   });
 
@@ -123,13 +187,12 @@ describe("App", () => {
     discardSessionMock.mockResolvedValueOnce(undefined);
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-a" } });
-    fireEvent.click(screen.getByRole("button", { name: "切替" }));
-    expect(await screen.findByText(/S1/)).toBeInTheDocument();
+    await switchWorkspace("/ws-a");
+    expect(await screen.findByRole("button", { name: /^S1 \(/ })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "破棄 S1" }));
     await waitFor(() => {
-      expect(screen.queryByText(/S1/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^S1 \(/ })).not.toBeInTheDocument();
     });
     expect(discardSessionMock).toHaveBeenCalledWith("S1", "/ws-a");
     expect(listSessionsMock).toHaveBeenCalledTimes(2);
@@ -142,16 +205,19 @@ describe("App", () => {
       .mockReturnValueOnce(wsBDeferred.promise);
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-a" } });
-    fireEvent.click(screen.getByRole("button", { name: "切替" }));
-    expect(await screen.findByText(/SA/)).toBeInTheDocument();
+    await switchWorkspace("/ws-a");
+    expect(await screen.findByRole("button", { name: /^SA \(/ })).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-b" } });
     fireEvent.click(screen.getByRole("button", { name: "切替" }));
-    expect(screen.queryByText(/SA/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^SA \(/ })).not.toBeInTheDocument();
 
     wsBDeferred.resolve([{ id: "SB", agent_name: "cursor", status: "active", work_dir: "/ws-b" }]);
-    expect(await screen.findByText(/SB/)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "false");
+    });
+    openNavMenu();
+    expect(await screen.findByRole("button", { name: /^SB \(/ })).toBeInTheDocument();
   });
 
   it("discards stale responses from an earlier workspace", async () => {
@@ -161,35 +227,42 @@ describe("App", () => {
       .mockResolvedValueOnce([{ id: "SB", agent_name: "cursor", status: "active", work_dir: "/ws-b" }]);
 
     render(<App />);
+    openNavMenu();
     fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-a" } });
     fireEvent.click(screen.getByRole("button", { name: "切替" }));
-
+    // Still loading ws-a; switch to ws-b before ws-a resolves.
     fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-b" } });
     fireEvent.click(screen.getByRole("button", { name: "切替" }));
-    expect(await screen.findByText(/SB/)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "false");
+    });
+    openNavMenu();
+    expect(await screen.findByRole("button", { name: /^SB \(/ })).toBeInTheDocument();
 
     wsADeferred.resolve([{ id: "SA", agent_name: "cursor", status: "active", work_dir: "/ws-a" }]);
     await waitFor(() => {
-      expect(screen.queryByText(/SA/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^SA \(/ })).not.toBeInTheDocument();
     });
   });
 
   it("rejects relative workspace paths without calling API", async () => {
     render(<App />);
+    openNavMenu();
     fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "ws-a" } });
     fireEvent.click(screen.getByRole("button", { name: "切替" }));
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(listSessionsMock).not.toHaveBeenCalled();
+    expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "true");
   });
 
   it("shows error alert on API 503", async () => {
     listSessionsMock.mockRejectedValueOnce(new ApiError(503, "agentd unavailable"));
 
     render(<App />);
+    openNavMenu();
     fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-a" } });
     fireEvent.click(screen.getByRole("button", { name: "切替" }));
-
     expect(await screen.findByRole("alert")).toHaveTextContent("agentd unavailable");
   });
 
@@ -197,6 +270,7 @@ describe("App", () => {
     listSessionsMock.mockRejectedValueOnce(new ApiError(401, "unauthorized"));
 
     render(<App />);
+    openNavMenu();
     fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-a" } });
     fireEvent.click(screen.getByRole("button", { name: "切替" }));
 
@@ -222,8 +296,7 @@ describe("App", () => {
     cancelTurnMock.mockResolvedValueOnce(undefined);
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-a" } });
-    fireEvent.click(screen.getByRole("button", { name: "切替" }));
+    await switchWorkspace("/ws-a");
     expect(await screen.findByTestId("create-session-btn")).toBeInTheDocument();
 
     fireEvent.change(screen.getByTestId("sandbox-mode-select"), { target: { value: "workspace-write" } });
@@ -235,15 +308,38 @@ describe("App", () => {
     fireEvent.click(screen.getByTestId("chat-send"));
     expect(await screen.findByText("応答中...")).toBeInTheDocument();
 
+    openNavMenu();
+    expect(screen.getByTestId("chat-cancel")).toBeInTheDocument();
+    closeNavMenu();
+    expect(screen.getByTestId("chat-cancel")).toBeInTheDocument();
+
     // Switch workspace while streaming: signal must be aborted and chat cleared.
-    fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-b" } });
-    fireEvent.click(screen.getByRole("button", { name: "切替" }));
+    await switchWorkspace("/ws-b");
 
     await waitFor(() => {
       expect(capturedSignal?.aborted).toBe(true);
       expect(screen.queryByText("応答中...")).not.toBeInTheDocument();
     });
     streamHold.resolve();
+  });
+
+  it("keeps composer input across nav menu open and close", async () => {
+    const sess: SessionInfo = { id: "S1", agent_name: "cursor", status: "active", work_dir: "/ws-a" };
+    listSessionsMock.mockResolvedValueOnce([sess]);
+    getSessionHistoryMock.mockResolvedValueOnce([]);
+
+    render(<App />);
+    await switchWorkspace("/ws-a");
+    fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
+    expect(await screen.findByTestId("chat-input")).toBeInTheDocument();
+    expect(screen.getByTestId("jump-bottom")).toHaveAttribute("href", "#chat-composer");
+    expect(document.getElementById("chat-composer")).not.toBeNull();
+
+    fireEvent.change(screen.getByTestId("chat-input"), { target: { value: "下書き" } });
+    openNavMenu();
+    closeNavMenu();
+    expect(screen.getByTestId("chat-input")).toHaveValue("下書き");
+    expect(screen.getByTestId("chat-messages")).toBeInTheDocument();
   });
 
   it("loads, selects, adds, and removes registered workspaces", async () => {
@@ -255,9 +351,14 @@ describe("App", () => {
     removeWorkspaceMock.mockResolvedValueOnce(undefined);
 
     render(<App />);
+    openNavMenu();
     const selectBtn = await screen.findByTestId("ws-select-proj-a");
     fireEvent.click(selectBtn);
-    expect(await screen.findByText(/SA/)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "false");
+    });
+    openNavMenu();
+    expect(await screen.findByRole("button", { name: /^SA \(/ })).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("ワークスペース名"), { target: { value: "proj-b" } });
     fireEvent.change(screen.getByLabelText("ワークスペースパス"), { target: { value: "/ws-b" } });
@@ -279,6 +380,7 @@ describe("App", () => {
     disableBrowserPushMock.mockResolvedValue(undefined);
 
     render(<App />);
+    openNavMenu();
     const toggle = await screen.findByTestId("push-toggle-btn");
     expect(toggle).toHaveTextContent("通知をオン");
 
@@ -351,13 +453,13 @@ describe("App", () => {
     });
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-a" } });
-    fireEvent.click(screen.getByRole("button", { name: "切替" }));
+    await switchWorkspace("/ws-a");
     fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
 
     expect(await screen.findByText("partial more")).toBeInTheDocument();
     expect(screen.getByTestId("chat-context-usage")).toHaveTextContent("40%");
     expect(screen.queryByTestId("chat-cancel")).not.toBeInTheDocument();
+    expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "false");
     expect(followMessageStreamMock).toHaveBeenCalledWith(
       "S1",
       "/ws-a",
@@ -376,8 +478,7 @@ describe("App", () => {
     followMessageStreamMock.mockRejectedValueOnce(new ApiError(409, "no active turn"));
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-a" } });
-    fireEvent.click(screen.getByRole("button", { name: "切替" }));
+    await switchWorkspace("/ws-a");
     fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
 
     expect(await screen.findByText("only history")).toBeInTheDocument();
@@ -394,11 +495,11 @@ describe("App", () => {
     listWorkspacesMock.mockResolvedValueOnce([{ name: "proj-a", path: "/ws-a" }]);
 
     render(<App />);
-
-    expect(await screen.findByLabelText("ワークスペース")).toBeInTheDocument();
     await waitFor(() => {
       expect(listWorkspacesMock).toHaveBeenCalled();
     });
+    openNavMenu();
+    expect(screen.getByLabelText("ワークスペース")).toBeInTheDocument();
     expect(listSessionsMock).not.toHaveBeenCalled();
     expect(screen.queryByTestId("chat-messages")).not.toBeInTheDocument();
   });
@@ -411,7 +512,10 @@ describe("App", () => {
     ]);
 
     render(<App />);
-
+    await waitFor(() => {
+      expect(listSessionsMock).toHaveBeenCalledWith("/ws-a");
+    });
+    openNavMenu();
     expect(await screen.findByText(/S1/)).toBeInTheDocument();
     expect(screen.queryByTestId("chat-messages")).not.toBeInTheDocument();
     expect(getSessionHistoryMock).not.toHaveBeenCalled();
@@ -431,8 +535,7 @@ describe("App", () => {
     });
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-a" } });
-    fireEvent.click(screen.getByRole("button", { name: "切替" }));
+    await switchWorkspace("/ws-a");
     fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
     expect(await screen.findByTestId("chat-input")).toBeInTheDocument();
 
@@ -464,8 +567,7 @@ describe("App", () => {
     ]);
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-a" } });
-    fireEvent.click(screen.getByRole("button", { name: "切替" }));
+    await switchWorkspace("/ws-a");
     fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
 
     expect(await screen.findByText("hello")).toBeInTheDocument();
@@ -488,8 +590,7 @@ describe("App", () => {
       });
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-a" } });
-    fireEvent.click(screen.getByRole("button", { name: "切替" }));
+    await switchWorkspace("/ws-a");
     fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
     fireEvent.change(await screen.findByTestId("chat-input"), { target: { value: "hi" } });
     fireEvent.click(screen.getByTestId("chat-send"));
@@ -512,8 +613,7 @@ describe("App", () => {
     cancelTurnMock.mockResolvedValueOnce(undefined);
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-a" } });
-    fireEvent.click(screen.getByRole("button", { name: "切替" }));
+    await switchWorkspace("/ws-a");
     fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
     await waitFor(() => {
       expect(followMessageStreamMock).toHaveBeenCalledTimes(1);
@@ -536,7 +636,7 @@ describe("App", () => {
     listWorkspacesMock.mockResolvedValueOnce([{ name: "proj-a", path: "/ws-a" }]);
 
     render(<App />);
-
+    openNavMenu();
     expect(await screen.findByTestId("launch-error")).toHaveTextContent("未登録のワークスペースです");
     expect(listSessionsMock).not.toHaveBeenCalled();
     expect(screen.queryByTestId("chat-messages")).not.toBeInTheDocument();
