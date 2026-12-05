@@ -67,6 +67,25 @@ describe("ChatView", () => {
     expect(screen.getByTestId("chat-send")).toHaveClass("chat-action");
   });
 
+  it("exposes chat-composer id on the input form for jump anchors", () => {
+    render(
+      <ChatView
+        session={sampleSession}
+        workDir="/ws-a"
+        messages={[]}
+        streaming={false}
+        error={null}
+        usage={null}
+        onSend={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    const composer = document.getElementById("chat-composer");
+    expect(composer).not.toBeNull();
+    expect(composer!.querySelector('[data-testid="chat-input"]')).not.toBeNull();
+  });
+
   it("keeps newlines in assistant message text content", () => {
     render(
       <ChatView

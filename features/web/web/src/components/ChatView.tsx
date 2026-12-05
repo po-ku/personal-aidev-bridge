@@ -156,7 +156,7 @@ export function ChatView({
 
       {error && <p role="alert">{error}</p>}
 
-      <form onSubmit={handleSubmit}>
+      <form id="chat-composer" onSubmit={handleSubmit}>
         <textarea
           aria-label="メッセージ"
           data-testid="chat-input"
