@@ -2,6 +2,7 @@ package server
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,6 +12,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/po-ku/personal-aidev-bridge/shared/libs/go/notify"
 )
 
 func mustParseURL(t *testing.T, raw string) *url.URL {
@@ -39,7 +42,7 @@ func TestHandler_ProxiesSSEWithoutBuffering(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	srv := httptest.NewServer(NewHandler(mustParseURL(t, upstream.URL), fstest.MapFS{}))
+	srv := httptest.NewServer(NewHandler(mustParseURL(t, upstream.URL), fstest.MapFS{}, nil))
 	defer srv.Close()
 
 	resp, err := http.Get(srv.URL + "/api/v1/events")
@@ -78,7 +81,7 @@ func TestHandler_ForwardsAPIPathAndQuery(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	h := NewHandler(mustParseURL(t, upstream.URL), fstest.MapFS{})
+	h := NewHandler(mustParseURL(t, upstream.URL), fstest.MapFS{}, nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/sessions?work_dir=%2Fws-a", nil))
 	if rec.Code != http.StatusOK {
@@ -93,7 +96,7 @@ func TestHandler_ServesIndexForClientRoute(t *testing.T) {
 	static := fstest.MapFS{
 		"index.html": {Data: []byte(`<html><body><div id="root"></div></body></html>`)},
 	}
-	h := NewHandler(mustParseURL(t, "http://127.0.0.1:8787"), static)
+	h := NewHandler(mustParseURL(t, "http://127.0.0.1:8787"), static, nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/tasks/x", nil))
 	if rec.Code != http.StatusOK {
@@ -109,7 +112,7 @@ func TestHandler_ServesStaticAsset(t *testing.T) {
 		"index.html":    {Data: []byte(`<html></html>`)},
 		"assets/app.js": {Data: []byte(`console.log("ok");`)},
 	}
-	h := NewHandler(mustParseURL(t, "http://127.0.0.1:8787"), static)
+	h := NewHandler(mustParseURL(t, "http://127.0.0.1:8787"), static, nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/assets/app.js", nil))
 	if rec.Code != http.StatusOK {
@@ -122,7 +125,7 @@ func TestHandler_ServesStaticAsset(t *testing.T) {
 }
 
 func TestHandler_Returns503WhenNotBuilt(t *testing.T) {
-	h := NewHandler(mustParseURL(t, "http://127.0.0.1:8787"), fstest.MapFS{})
+	h := NewHandler(mustParseURL(t, "http://127.0.0.1:8787"), fstest.MapFS{}, nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Code != http.StatusServiceUnavailable {
@@ -134,10 +137,51 @@ func TestHandler_Returns503WhenNotBuilt(t *testing.T) {
 }
 
 func TestHandler_RejectsPOSTOutsideAPI(t *testing.T) {
-	h := NewHandler(mustParseURL(t, "http://127.0.0.1:8787"), fstest.MapFS{})
+	h := NewHandler(mustParseURL(t, "http://127.0.0.1:8787"), fstest.MapFS{}, nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/", nil))
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("status = %d, want 405", rec.Code)
+	}
+}
+
+type recordingNotifier struct {
+	ch chan string
+}
+
+func (r *recordingNotifier) Notify(_ context.Context, ev notify.Event) error {
+	r.ch <- string(ev.Kind) + ":" + ev.SessionID
+	return nil
+}
+
+func TestHandler_NotifiesOnMessageSSEResult(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher := w.(http.Flusher)
+		fmt.Fprint(w, "data: {\"type\":\"text\",\"content\":\"hi\"}\n\n")
+		flusher.Flush()
+		fmt.Fprint(w, "data: {\"type\":\"result\",\"content\":\"done\"}\n\n")
+		flusher.Flush()
+	}))
+	defer upstream.Close()
+
+	recN := &recordingNotifier{ch: make(chan string, 1)}
+	srv := httptest.NewServer(NewHandler(mustParseURL(t, upstream.URL), fstest.MapFS{}, recN))
+	defer srv.Close()
+
+	resp, err := http.Post(srv.URL+"/api/v1/sessions/S1/messages", "application/json", strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatalf("POST messages: %v", err)
+	}
+	_, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
+
+	select {
+	case got := <-recN.ch:
+		if got != "turn_completed:S1" {
+			t.Fatalf("notify = %q, want turn_completed:S1", got)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for notify")
 	}
 }

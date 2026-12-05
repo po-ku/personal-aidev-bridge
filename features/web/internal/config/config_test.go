@@ -25,7 +25,14 @@ auth_token_env: "PAB_WEB_TOKEN"
 	if err != nil {
 		t.Fatalf("Load returned error: %v", err)
 	}
-	if cfg.ListenAddr != "127.0.0.1:8080" || cfg.AgentdURL != "http://127.0.0.1:8787" || cfg.AuthTokenEnv != "PAB_WEB_TOKEN" || cfg.WorkspacesPath != "settings/workspaces.yaml" {
+	if cfg.ListenAddr != "127.0.0.1:8080" ||
+		cfg.AgentdURL != "http://127.0.0.1:8787" ||
+		cfg.AuthTokenEnv != "PAB_WEB_TOKEN" ||
+		cfg.WorkspacesPath != "settings/workspaces.yaml" ||
+		cfg.PushSubscriptionsPath != "settings/push_subscriptions.yaml" ||
+		cfg.VAPIDPublicKeyEnv != "PAB_VAPID_PUBLIC_KEY" ||
+		cfg.VAPIDPrivateKeyEnv != "PAB_VAPID_PRIVATE_KEY" ||
+		cfg.VAPIDSubject != "mailto:admin@localhost" {
 		t.Fatalf("unexpected config: %+v", cfg)
 	}
 }

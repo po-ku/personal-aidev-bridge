@@ -9,13 +9,16 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/po-ku/personal-aidev-bridge/features/web/internal/auth"
 	"github.com/po-ku/personal-aidev-bridge/features/web/internal/config"
+	"github.com/po-ku/personal-aidev-bridge/features/web/internal/push"
 	"github.com/po-ku/personal-aidev-bridge/features/web/internal/server"
 	"github.com/po-ku/personal-aidev-bridge/features/web/internal/workspaces"
+	"github.com/po-ku/personal-aidev-bridge/shared/libs/go/notify"
 )
 
 func main() {
@@ -43,13 +46,29 @@ func main() {
 		log.Fatalf("parse agentd_url: %v", err)
 	}
 
+	pushStore := push.NewStore(cfg.PushSubscriptionsPath)
+	vapidPub := strings.TrimSpace(os.Getenv(cfg.VAPIDPublicKeyEnv))
+	vapidPriv := strings.TrimSpace(os.Getenv(cfg.VAPIDPrivateKeyEnv))
+	pushEnabled := vapidPub != "" && vapidPriv != ""
+
+	var notifier notify.Notifier = notify.NopNotifier{}
+	if pushEnabled {
+		notifier = push.NewWebPushNotifier(pushStore, vapidPub, vapidPriv, cfg.VAPIDSubject)
+		log.Printf("web push enabled")
+	} else {
+		log.Printf("web push disabled (VAPID keys not set)")
+	}
+
 	wsHandler := workspaces.NewHandler(workspaces.NewStore(cfg.WorkspacesPath))
+	pushHandler := push.NewHandler(pushStore, vapidPub, pushEnabled)
 
 	mux := http.NewServeMux()
 	mux.Handle("/login", guard.LoginHandler())
 	mux.Handle("/api/web/workspaces", guard.Middleware(wsHandler))
 	mux.Handle("/api/web/workspaces/", guard.Middleware(wsHandler))
-	mux.Handle("/", guard.Middleware(server.NewHandler(agentdURL, dist)))
+	mux.Handle("/api/web/push/vapid-public-key", guard.Middleware(pushHandler))
+	mux.Handle("/api/web/push/subscriptions", guard.Middleware(pushHandler))
+	mux.Handle("/", guard.Middleware(server.NewHandler(agentdURL, dist, notifier)))
 
 	httpSrv := &http.Server{
 		Addr:              cfg.ListenAddr,

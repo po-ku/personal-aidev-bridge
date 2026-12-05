@@ -13,10 +13,14 @@ import (
 
 // Config is the web server configuration.
 type Config struct {
-	ListenAddr     string `yaml:"listen_addr"`
-	AgentdURL      string `yaml:"agentd_url"`
-	AuthTokenEnv   string `yaml:"auth_token_env"`
-	WorkspacesPath string `yaml:"workspaces_path"`
+	ListenAddr            string `yaml:"listen_addr"`
+	AgentdURL             string `yaml:"agentd_url"`
+	AuthTokenEnv          string `yaml:"auth_token_env"`
+	WorkspacesPath        string `yaml:"workspaces_path"`
+	PushSubscriptionsPath string `yaml:"push_subscriptions_path"`
+	VAPIDPublicKeyEnv     string `yaml:"vapid_public_key_env"`
+	VAPIDPrivateKeyEnv    string `yaml:"vapid_private_key_env"`
+	VAPIDSubject          string `yaml:"vapid_subject"`
 }
 
 // Load reads and validates the YAML file at path.
@@ -34,6 +38,18 @@ func Load(path string) (Config, error) {
 	}
 	if strings.TrimSpace(cfg.WorkspacesPath) == "" {
 		cfg.WorkspacesPath = "settings/workspaces.yaml"
+	}
+	if strings.TrimSpace(cfg.PushSubscriptionsPath) == "" {
+		cfg.PushSubscriptionsPath = "settings/push_subscriptions.yaml"
+	}
+	if strings.TrimSpace(cfg.VAPIDPublicKeyEnv) == "" {
+		cfg.VAPIDPublicKeyEnv = "PAB_VAPID_PUBLIC_KEY"
+	}
+	if strings.TrimSpace(cfg.VAPIDPrivateKeyEnv) == "" {
+		cfg.VAPIDPrivateKeyEnv = "PAB_VAPID_PRIVATE_KEY"
+	}
+	if strings.TrimSpace(cfg.VAPIDSubject) == "" {
+		cfg.VAPIDSubject = "mailto:admin@localhost"
 	}
 	if err := validate(cfg); err != nil {
 		return Config{}, err
