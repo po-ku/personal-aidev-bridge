@@ -63,7 +63,9 @@ export function App() {
       setMessages([]);
       setStreaming(false);
       setChatError(null);
-      setUsage(null);
+      // Session-level usage is a billing sum (derived_session_sum), not prompt occupancy.
+      // Keep absolute token totals in the header; context % comes only from turn result events.
+      setUsage(sess.usage ?? null);
       try {
         const history = await getSessionHistory(sess.id, workDir);
         if (cancelled || activeWorkDirRef.current !== workDir) {
@@ -316,6 +318,7 @@ export function App() {
     const workDir = state.workDir;
     resetChat();
     setSelectedSession(sess);
+    setUsage(sess.usage ?? null);
     try {
       const history = await getSessionHistory(sess.id, workDir);
       if (activeWorkDirRef.current !== workDir) {

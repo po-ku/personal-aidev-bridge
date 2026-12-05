@@ -359,7 +359,7 @@ describe("App", () => {
       h.onEvent({ type: "text", content: "done" });
       h.onEvent({
         type: "result",
-        usage: { input_tokens: 50, cached_input_tokens: 50, output_tokens: 1 },
+        usage: { input_tokens: 50000, cached_input_tokens: 50000, output_tokens: 1 },
       });
     });
 
@@ -373,7 +373,38 @@ describe("App", () => {
     fireEvent.click(screen.getByTestId("chat-send"));
 
     expect(await screen.findByTestId("chat-context-usage")).toHaveTextContent("概算 context:");
-    expect(screen.getByTestId("chat-context-usage")).toHaveTextContent("0%");
+    expect(screen.getByTestId("chat-context-usage")).toHaveTextContent("50%");
+    expect(screen.getByTestId("chat-usage")).toHaveTextContent("概算 50%");
+  });
+
+  it("does not derive context percent from session-level billing sums", async () => {
+    const sess: SessionInfo = {
+      id: "S1",
+      agent_name: "cursor",
+      status: "active",
+      work_dir: "/ws-a",
+      usage: {
+        input_tokens: 509425,
+        cached_input_tokens: 9632640,
+        output_tokens: 9,
+        source: "derived_session_sum",
+      },
+    };
+    listSessionsMock.mockResolvedValueOnce([sess]);
+    getSessionHistoryMock.mockResolvedValueOnce([
+      { id: "hist-1", role: "user", content: "hi" },
+      { id: "hist-2", role: "assistant", content: "hello" },
+    ]);
+
+    render(<App />);
+    fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-a" } });
+    fireEvent.click(screen.getByRole("button", { name: "切替" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
+
+    expect(await screen.findByText("hello")).toBeInTheDocument();
+    expect(screen.getByTestId("chat-usage")).toHaveTextContent("in=509425");
+    expect(screen.getByTestId("chat-usage")).not.toHaveTextContent("概算");
+    expect(screen.queryByTestId("chat-context-usage")).not.toBeInTheDocument();
   });
 
   it("reconnects via follow after an unexpected stream disconnect", async () => {

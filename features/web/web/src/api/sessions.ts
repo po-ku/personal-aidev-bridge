@@ -1,3 +1,4 @@
+import { normalizeUsageFields, UsageLike } from "../contextUsage";
 import { ApiError, apiRequest, SessionInfo } from "./client";
 
 export type SandboxMode = "read-only" | "workspace-write" | "danger-full-access";
@@ -23,13 +24,7 @@ export type ChatMessage = {
   contextUsage?: { percent: number; used: number; window: number };
 };
 
-export type TokenUsage = {
-  input_tokens?: number;
-  output_tokens?: number;
-  total_tokens?: number;
-  cached_input_tokens?: number;
-  cache_creation_input_tokens?: number;
-};
+export type TokenUsage = UsageLike;
 
 export type StreamEvent =
   | { type: "text"; content: string }
@@ -222,13 +217,25 @@ function emitSSEFrame(frame: string, handlers: StreamHandlers): void {
   }
   const payload = dataLines.join("\n");
   try {
-    const parsed = JSON.parse(payload) as StreamEvent;
-    if (parsed && typeof parsed.type === "string") {
-      handlers.onEvent(parsed);
+    const parsed = JSON.parse(payload) as StreamEvent & { usage?: Record<string, unknown> };
+    if (!parsed || typeof parsed.type !== "string") {
+      return;
     }
+    handlers.onEvent(normalizeStreamEvent(parsed));
   } catch {
     // Ignore malformed SSE frames.
   }
+}
+
+function normalizeStreamEvent(parsed: StreamEvent & { usage?: Record<string, unknown> }): StreamEvent {
+  if (parsed.type !== "result" || !parsed.usage || typeof parsed.usage !== "object") {
+    return parsed;
+  }
+  const usage = normalizeUsageFields(parsed.usage as UsageLike);
+  if (!usage) {
+    return parsed;
+  }
+  return { ...parsed, usage };
 }
 
 // cancelTurn aborts the in-flight turn without closing the session.

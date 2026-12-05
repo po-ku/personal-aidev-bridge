@@ -61,7 +61,9 @@ describe("ChatView", () => {
     expect(screen.getByText("ツール: read_file")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("一時的なエラー");
     expect(screen.getByTestId("chat-usage")).toHaveTextContent("in=12 / out=34");
+    expect(screen.getByTestId("chat-usage")).toHaveTextContent("概算 <1%");
     expect(screen.getByTestId("chat-context-usage")).toHaveTextContent("概算 context:");
+    expect(screen.getByTestId("chat-context-usage")).toHaveClass("chat-context-usage");
     expect(screen.getByTestId("chat-send")).toHaveClass("chat-action");
   });
 

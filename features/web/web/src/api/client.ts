@@ -1,3 +1,5 @@
+import type { UsageLike } from "../contextUsage";
+
 // SessionInfo is the subset of arctic-tern client/v1 SessionInfo used by the UI.
 export type SessionInfo = {
   id: string;
@@ -7,6 +9,7 @@ export type SessionInfo = {
   model?: string;
   sandbox_mode?: string;
   created_at?: string;
+  usage?: UsageLike;
 };
 
 export class ApiError extends Error {

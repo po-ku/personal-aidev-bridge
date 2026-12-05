@@ -2,7 +2,7 @@ import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { SessionInfo } from "../api/client";
 import { listSkills, SkillInfo } from "../api/skills";
 import { ChatMessage, TokenUsage } from "../api/sessions";
-import { formatContextUsage } from "../contextUsage";
+import { computeContextUsage, formatContextUsage } from "../contextUsage";
 
 export type ChatViewProps = {
   session: SessionInfo;
@@ -42,6 +42,7 @@ export function ChatView({
 
   const { line, lineStart, lineEnd } = lineAtCaret(input, caret);
   const slashQuery = line.startsWith("/") ? line.slice(1) : null;
+  const headerContext = computeContextUsage(usage);
 
   useEffect(() => {
     if (slashQuery === null) {
@@ -114,7 +115,14 @@ export function ChatView({
         <h2>セッション: {session.id}</h2>
         {usage && (
           <p data-testid="chat-usage">
-            tokens: in={usage.input_tokens ?? 0} / out={usage.output_tokens ?? 0}
+            tokens: in={usage.input_tokens ?? usage.inputTokens ?? 0} / out=
+            {usage.output_tokens ?? usage.outputTokens ?? 0}
+            {headerContext && (
+              <>
+                {" "}
+                · 概算 {headerContext.used > 0 && headerContext.percent === 0 ? "<1" : headerContext.percent}%
+              </>
+            )}
           </p>
         )}
       </header>
@@ -138,7 +146,9 @@ export function ChatView({
               </div>
             )}
             {m.contextUsage && (
-              <p data-testid="chat-context-usage">{formatContextUsage(m.contextUsage)}</p>
+              <p className="chat-context-usage" data-testid="chat-context-usage">
+                {formatContextUsage(m.contextUsage)}
+              </p>
             )}
           </article>
         ))}

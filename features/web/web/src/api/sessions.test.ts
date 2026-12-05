@@ -143,6 +143,28 @@ describe("api/sessions", () => {
     ]);
   });
 
+  it("normalizes camelCase Cursor usage keys on result events", async () => {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            'data: {"type":"result","usage":{"inputTokens":10,"cacheReadTokens":90,"outputTokens":2}}\n\n',
+          ),
+        );
+        controller.close();
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(stream, { status: 200 })));
+
+    const events: StreamEvent[] = [];
+    await sendMessageStream("S1", "/ws-a", "hi", (ev) => events.push(ev), new AbortController().signal);
+
+    expect(events).toEqual([
+      { type: "result", usage: { input_tokens: 10, cached_input_tokens: 90, output_tokens: 2 } },
+    ]);
+  });
+
   it("follows an in-flight turn via GET /events", async () => {
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({

@@ -4,6 +4,12 @@
   margin: 0.25rem 0 0;
 }
 
+.chat-context-usage {
+  margin: 0.35rem 0 0;
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+
 .chat-input {
   display: block;
   width: 100%;
