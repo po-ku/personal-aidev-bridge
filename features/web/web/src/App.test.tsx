@@ -2,7 +2,15 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, discardSession, listSessions, SessionInfo } from "./api/client";
 import { disableBrowserPush, enableBrowserPush, getVapidConfig } from "./api/push";
-import { cancelTurn, createSession, getSessionHistory, sendMessageStream } from "./api/sessions";
+import {
+  cancelTurn,
+  createSession,
+  followMessageStream,
+  getSessionHistory,
+  sendMessageStream,
+  StreamEvent,
+  StreamHandlers,
+} from "./api/sessions";
 import { addWorkspace, listWorkspaces, removeWorkspace } from "./api/workspaces";
 import { App } from "./App";
 
@@ -32,9 +40,18 @@ vi.mock("./api/sessions", async (importOriginal) => {
     createSession: vi.fn(),
     getSessionHistory: vi.fn(),
     sendMessageStream: vi.fn(),
+    followMessageStream: vi.fn(),
     cancelTurn: vi.fn(),
   };
 });
+
+vi.mock("./api/skills", () => ({
+  listSkills: vi.fn().mockResolvedValue([]),
+}));
+
+function asHandlers(handlers: ((ev: StreamEvent) => void) | StreamHandlers): StreamHandlers {
+  return typeof handlers === "function" ? { onEvent: handlers } : handlers;
+}
 
 vi.mock("./api/push", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./api/push")>();
@@ -51,6 +68,7 @@ const discardSessionMock = vi.mocked(discardSession);
 const createSessionMock = vi.mocked(createSession);
 const getSessionHistoryMock = vi.mocked(getSessionHistory);
 const sendMessageStreamMock = vi.mocked(sendMessageStream);
+const followMessageStreamMock = vi.mocked(followMessageStream);
 const cancelTurnMock = vi.mocked(cancelTurn);
 const listWorkspacesMock = vi.mocked(listWorkspaces);
 const addWorkspaceMock = vi.mocked(addWorkspace);
@@ -194,9 +212,9 @@ describe("App", () => {
 
     let capturedSignal: AbortSignal | undefined;
     const streamHold = deferred<void>();
-    sendMessageStreamMock.mockImplementationOnce(async (_id, _wd, _msg, onEvent, signal) => {
+    sendMessageStreamMock.mockImplementationOnce(async (_id, _wd, _msg, handlers, signal) => {
       capturedSignal = signal;
-      onEvent({ type: "text", content: "応答中..." });
+      asHandlers(handlers).onEvent({ type: "text", content: "応答中..." });
       await streamHold.promise;
     });
     cancelTurnMock.mockResolvedValueOnce(undefined);
@@ -330,6 +348,83 @@ describe("App", () => {
     expect(await screen.findByText(/S1/)).toBeInTheDocument();
     expect(screen.queryByTestId("chat-messages")).not.toBeInTheDocument();
     expect(getSessionHistoryMock).not.toHaveBeenCalled();
+  });
+
+  it("attaches approximate context usage on result events", async () => {
+    const sess: SessionInfo = { id: "S1", agent_name: "cursor", status: "active", work_dir: "/ws-a" };
+    listSessionsMock.mockResolvedValueOnce([sess]);
+    getSessionHistoryMock.mockResolvedValueOnce([]);
+    sendMessageStreamMock.mockImplementationOnce(async (_id, _wd, _msg, handlers) => {
+      const h = asHandlers(handlers);
+      h.onEvent({ type: "text", content: "done" });
+      h.onEvent({
+        type: "result",
+        usage: { input_tokens: 50, cached_input_tokens: 50, output_tokens: 1 },
+      });
+    });
+
+    render(<App />);
+    fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-a" } });
+    fireEvent.click(screen.getByRole("button", { name: "切替" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
+    expect(await screen.findByTestId("chat-input")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId("chat-input"), { target: { value: "hi" } });
+    fireEvent.click(screen.getByTestId("chat-send"));
+
+    expect(await screen.findByTestId("chat-context-usage")).toHaveTextContent("概算 context:");
+    expect(screen.getByTestId("chat-context-usage")).toHaveTextContent("0%");
+  });
+
+  it("reconnects via follow after an unexpected stream disconnect", async () => {
+    const sess: SessionInfo = { id: "S1", agent_name: "cursor", status: "active", work_dir: "/ws-a" };
+    listSessionsMock.mockResolvedValueOnce([sess]);
+    getSessionHistoryMock.mockResolvedValueOnce([]);
+    sendMessageStreamMock.mockRejectedValueOnce(new TypeError("network down"));
+    followMessageStreamMock.mockImplementationOnce(async (_id, _wd, from, handlers) => {
+      expect(from).toBeNull();
+      asHandlers(handlers).onEvent({ type: "text", content: "recovered" });
+      asHandlers(handlers).onEvent({ type: "result", usage: { input_tokens: 1, output_tokens: 1 } });
+    });
+
+    render(<App />);
+    fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-a" } });
+    fireEvent.click(screen.getByRole("button", { name: "切替" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
+    fireEvent.change(await screen.findByTestId("chat-input"), { target: { value: "hi" } });
+    fireEvent.click(screen.getByTestId("chat-send"));
+
+    expect(await screen.findByText("recovered", {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(followMessageStreamMock).toHaveBeenCalled();
+  });
+
+  it("does not follow after an explicit cancel abort", async () => {
+    const sess: SessionInfo = { id: "S1", agent_name: "cursor", status: "active", work_dir: "/ws-a" };
+    listSessionsMock.mockResolvedValueOnce([sess]);
+    getSessionHistoryMock.mockResolvedValueOnce([]);
+    const streamHold = deferred<void>();
+    sendMessageStreamMock.mockImplementationOnce(async (_id, _wd, _msg, _handlers, signal) => {
+      await streamHold.promise;
+      if (signal.aborted) {
+        throw new DOMException("Aborted", "AbortError");
+      }
+    });
+    cancelTurnMock.mockResolvedValueOnce(undefined);
+
+    render(<App />);
+    fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-a" } });
+    fireEvent.click(screen.getByRole("button", { name: "切替" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
+    fireEvent.change(await screen.findByTestId("chat-input"), { target: { value: "hi" } });
+    fireEvent.click(screen.getByTestId("chat-send"));
+    expect(await screen.findByTestId("chat-cancel")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("chat-cancel"));
+    streamHold.resolve();
+
+    await waitFor(() => {
+      expect(cancelTurnMock).toHaveBeenCalledWith("S1");
+    });
+    expect(followMessageStreamMock).not.toHaveBeenCalled();
   });
 
   it("does not auto-load unregistered work_dir from launch params", async () => {

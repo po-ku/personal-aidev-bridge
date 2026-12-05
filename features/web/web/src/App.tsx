@@ -5,18 +5,23 @@ import {
   cancelTurn,
   ChatMessage,
   createSession,
+  followMessageStream,
   getSessionHistory,
   SandboxMode,
   sendMessageStream,
   StreamEvent,
+  StreamHandlers,
   TokenUsage,
   ToolBlock,
 } from "./api/sessions";
 import { addWorkspace, listWorkspaces, removeWorkspace, Workspace } from "./api/workspaces";
 import { ChatView } from "./components/ChatView";
 import { NewSessionForm } from "./components/NewSessionForm";
+import { computeContextUsage } from "./contextUsage";
 import { clearLaunchParamsFromHistory, parseLaunchParams } from "./launchParams";
 import { isAbsoluteWorkspace } from "./workspace/workspace";
+
+const FOLLOW_BACKOFF_MS = [500, 1000, 2000];
 
 type State =
   | { kind: "idle" }
@@ -46,6 +51,7 @@ export function App() {
 
   const activeWorkDirRef = useRef("");
   const abortRef = useRef<AbortController | null>(null);
+  const lastEventIdRef = useRef<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -338,10 +344,12 @@ export function App() {
     setChatError(null);
     setMessages((prev) => [...prev, userMsg, assistantMsg]);
     setStreaming(true);
+    lastEventIdRef.current = null;
 
     const ac = new AbortController();
     abortRef.current = ac;
 
+    let sawResult = false;
     const applyEvent = (ev: StreamEvent) => {
       if (ev.type === "text") {
         setMessages((prev) =>
@@ -367,25 +375,96 @@ export function App() {
           }),
         );
       } else if (ev.type === "result") {
+        sawResult = true;
         if (ev.usage) {
           setUsage(ev.usage);
+          const ctx = computeContextUsage(ev.usage);
+          if (ctx) {
+            setMessages((prev) =>
+              prev.map((m) => (m.id === assistantID ? { ...m, contextUsage: ctx } : m)),
+            );
+          }
         }
       } else if (ev.type === "error") {
         setChatError(ev.content);
       }
     };
 
+    const handlers: StreamHandlers = {
+      onEvent: applyEvent,
+      onLogicalEventId: (id) => {
+        lastEventIdRef.current = id;
+      },
+    };
+
+    const sleep = (ms: number) =>
+      new Promise<void>((resolve) => {
+        window.setTimeout(resolve, ms);
+      });
+
     try {
-      await sendMessageStream(sessID, workDir, text, applyEvent, ac.signal);
-    } catch (err) {
-      if (ac.signal.aborted) {
-        return;
+      try {
+        await sendMessageStream(sessID, workDir, text, handlers, ac.signal);
+        if (sawResult || ac.signal.aborted) {
+          return;
+        }
+      } catch (err) {
+        if (ac.signal.aborted) {
+          return;
+        }
+        if (err instanceof ApiError && err.status === 401) {
+          setState({ kind: "login" });
+          return;
+        }
+        // Fall through to follow reconnect for unexpected disconnects.
+        console.debug("message stream disconnected; attempting follow", err);
       }
-      if (err instanceof ApiError && err.status === 401) {
-        setState({ kind: "login" });
-        return;
+
+      for (let attempt = 0; attempt < FOLLOW_BACKOFF_MS.length; attempt++) {
+        if (ac.signal.aborted || sawResult) {
+          return;
+        }
+        await sleep(FOLLOW_BACKOFF_MS[attempt]);
+        if (ac.signal.aborted) {
+          return;
+        }
+        const from = lastEventIdRef.current;
+        if (from == null) {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === assistantID ? { ...m, content: "", tools: [] } : m)),
+          );
+        }
+        try {
+          await followMessageStream(sessID, workDir, from, handlers, ac.signal);
+          if (sawResult || ac.signal.aborted) {
+            return;
+          }
+        } catch (err) {
+          if (ac.signal.aborted) {
+            return;
+          }
+          if (err instanceof ApiError && err.status === 401) {
+            setState({ kind: "login" });
+            return;
+          }
+          if (err instanceof ApiError && err.status === 409) {
+            try {
+              const history = await getSessionHistory(sessID, workDir);
+              if (activeWorkDirRef.current === workDir) {
+                setMessages(history);
+              }
+            } catch {
+              // Keep prior UI state when history reload fails.
+            }
+            setChatError("ストリームを再接続できませんでした（ターン終了済み）");
+            return;
+          }
+          console.debug("follow reconnect failed", { attempt, err });
+        }
       }
-      setChatError(err instanceof Error ? err.message : "メッセージ送信に失敗しました");
+      if (!sawResult && !ac.signal.aborted) {
+        setChatError("ストリームが切断され、再接続に失敗しました");
+      }
     } finally {
       if (abortRef.current === ac) {
         abortRef.current = null;
@@ -555,9 +634,10 @@ export function App() {
         </>
       )}
 
-      {selectedSession && (
+      {selectedSession && state.kind === "ready" && (
         <ChatView
           session={selectedSession}
+          workDir={state.workDir}
           messages={messages}
           streaming={streaming}
           error={chatError}

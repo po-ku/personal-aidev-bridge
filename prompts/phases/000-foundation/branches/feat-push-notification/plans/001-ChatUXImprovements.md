@@ -251,25 +251,25 @@ None.（仕様承認済み。方針 A・再接続範囲は backlog 決着済み�
 
 ## Step-by-Step Implementation Guide
 
-1. **Failed-first: contextUsage**
+1. [x] **Failed-first: contextUsage**
    *   `contextUsage.test.ts` を追加して失敗させ、`contextUsage.ts` を実装してグリーン。
-2. **Failed-first: TokenUsage / SSE id / follow クライアント**
+2. [x] **Failed-first: TokenUsage / SSE id / follow クライアント**
    *   `sessions.test.ts` を拡張（失敗）→ `sessions.ts` を実装。
-3. **Failed-first: ChatView 末尾使用率 + 大型ボタン class**
+3. [x] **Failed-first: ChatView 末尾使用率 + 大型ボタン class**
    *   `ChatView.test.tsx` 更新 → `ChatView.tsx` / `styles.css`。
-4. **App に contextUsage 適用**
+4. [x] **App に contextUsage 適用**
    *   `App.test.tsx` に result.usage（cache 込み）で末尾メタが付くケースを追加 → `App.tsx`。
-5. **Failed-first: skills List + Handler**
+5. [x] **Failed-first: skills List + Handler**
    *   Go 単体レッド → `list.go` / `handler.go` → `main.go` 配線。
-6. **統合: web_skills_test.go**
+6. [x] **統合: web_skills_test.go**
    *   レッド確認後にグリーン。
-7. **Failed-first: フロント skills API + サジェスト UI**
+7. [x] **Failed-first: フロント skills API + サジェスト UI**
    *   `skills.test.ts` / `ChatView.test.tsx` → 実装。`App` から `workDir` を渡す。
-8. **Failed-first: SSE keep-alive**
+8. [x] **Failed-first: SSE keep-alive**
    *   `handler_test.go` で無音上流に対する ping 検出 → `handler.go` 実装。既存 notify テストを再実行。
-9. **App follow 再接続**
+9. [x] **App follow 再接続**
    *   `App.test.tsx` で「初回 stream が network 失敗 → follow がイベントを返す」モックシナリオを追加 → `App.tsx` の再接続ループ。キャンセル abort では follow しないことを断言。
-10. **Verification Plan を実行**（下記）。成功後に総合判定を記入。
+10. [x] **Verification Plan を実行**（下記）。成功後に総合判定を記入。
 
 ## Verification Plan
 
@@ -315,17 +315,23 @@ None.（仕様承認済み。方針 A・再接続範囲は backlog 決着済み�
 
 ```markdown
 ### 総合判定結果
-**判定**: （実施時に記入）
+**判定**: ✅ 動作確認完了
+
+#### テスト結果サマリ
+- build.sh: PASS
+- integration web (WebChat|WebBinary|Skills|Workspace|WebPush): PASS (8)
+- integration agentd (Workspace|History|Discard|Proxy): PASS
+
 #### チェック項目の結果
 | # | チェック項目 | 結果 | 備考 |
 |---|------------|------|------|
-| 1 | スキップされたテスト | | |
-| 2 | 部分的なエラー | | |
-| 3 | 迂回処理による偽成功 | | follow モックが本経路か |
-| 4 | アダプタ・コンフィグ | | skills ルートが /api/web/skills か |
-| 5 | テスト間依存 | | |
-| 6 | カバレッジ妥当性 | | 4 要件すべてにテストがあるか |
-| 7 | 外部システム状態 | | |
+| 1 | スキップされたテスト | ✅ | なし |
+| 2 | 部分的なエラー | ✅ | ログに異常なし |
+| 3 | 迂回処理による偽成功 | ✅ | follow は App が followMessageStream を呼ぶ経路をモック検証 |
+| 4 | アダプタ・コンフィグ | ✅ | `/api/web/skills` を統合テストで直接ヒット |
+| 5 | テスト間依存 | ✅ | カテゴリ指定の単独実行で成功 |
+| 6 | カバレッジ妥当性 | ✅ | U1/S1/S2/K1/K2/B1 に単体または統合あり |
+| 7 | 外部システム状態 | ✅ | ローカル fake agentd / 一時 FS |
 ```
 
 ## Documentation
