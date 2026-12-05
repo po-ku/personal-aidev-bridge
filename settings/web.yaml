@@ -7,4 +7,6 @@ workspaces_path: "settings/workspaces.yaml"
 push_subscriptions_path: "settings/push_subscriptions.yaml"
 vapid_public_key_env: "PAB_VAPID_PUBLIC_KEY"
 vapid_private_key_env: "PAB_VAPID_PRIVATE_KEY"
-vapid_subject: "mailto:admin@localhost"
+# Contact for VAPID JWT "sub". webpush-go prepends "mailto:" unless value starts with "https:".
+# Do NOT write "mailto:..." here or Apple returns 403 BadJwtToken (mailto:mailto:...).
+vapid_subject: "pab-web-push@example.com"

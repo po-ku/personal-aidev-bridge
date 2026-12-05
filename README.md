@@ -38,6 +38,7 @@
 
    - `vapid_public_key_env: PAB_VAPID_PUBLIC_KEY`
    - `vapid_private_key_env: PAB_VAPID_PRIVATE_KEY`
+   - `vapid_subject`: 連絡用メールアドレスのみ（例: `pab-web-push@example.com`）。**`mailto:` は付けない**（webpush-go が付与する。二重になると Apple が `BadJwtToken` で拒否）
    - `push_subscriptions_path: settings/push_subscriptions.yaml`（端末購読の保存先。gitignore）
 
 2. **`bin/web` を鍵付きで起動**する（未設定だとログに `web push disabled` となり UI の通知トグルも出ない）:

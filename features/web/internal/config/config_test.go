@@ -32,7 +32,7 @@ auth_token_env: "PAB_WEB_TOKEN"
 		cfg.PushSubscriptionsPath != "settings/push_subscriptions.yaml" ||
 		cfg.VAPIDPublicKeyEnv != "PAB_VAPID_PUBLIC_KEY" ||
 		cfg.VAPIDPrivateKeyEnv != "PAB_VAPID_PRIVATE_KEY" ||
-		cfg.VAPIDSubject != "mailto:admin@localhost" {
+		cfg.VAPIDSubject != "pab-web-push@example.com" {
 		t.Fatalf("unexpected config: %+v", cfg)
 	}
 }
