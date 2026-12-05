@@ -8,7 +8,7 @@
 
 ## User Review Required
 
-1. **Web Push 送信ライブラリの選定**: 外部依存を最小限に抑えるため、本計画では `github.com/SherClockHolmes/webpush-go` を `features/web/go.mod` に追加して RFC 8291（ECE 暗号化）＋VAPID JWT 署名を行う方針とする（単体・統合テストでは `webpush.Options.HTTPClient` 経由で `httptest.Server` モック Push Service へ送信する）。標準ライブラリのみで自前実装する場合は暗号化・鍵導出の保守負荷が高いため採用しない。
+1. **Web Push 送信ライブラリの選定（承認済み）**: 外部依存を最小限に抑えるため、本計画では `github.com/SherClockHolmes/webpush-go` を `features/web/go.mod` に追加して RFC 8291（ECE 暗号化）＋VAPID JWT 署名を行う方針とする（単体・統合テストでは `webpush.Options.HTTPClient` 経由で `httptest.Server` モック Push Service へ送信する）。標準ライブラリのみで自前実装する場合は暗号化・鍵導出の保守負荷が高いため採用しない。
 
 ## Requirement Traceability
 
