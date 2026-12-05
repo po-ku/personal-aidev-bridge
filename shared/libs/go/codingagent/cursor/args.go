@@ -17,8 +17,8 @@ func buildArgs(cfg *codingagent.SessionConfig, resumeID, message string) []strin
 		"--stream-partial-output",
 		"--workspace", cfg.WorkDir,
 	}
-	if cfg.Model != "" {
-		args = append(args, "--model", cfg.Model)
+	if model := cursorCLIModel(cfg.Model); model != "" {
+		args = append(args, "--model", model)
 	}
 	if resumeID != "" {
 		args = append(args, "--resume", resumeID)
@@ -33,4 +33,19 @@ func buildArgs(cfg *codingagent.SessionConfig, resumeID, message string) []strin
 	}
 	// "--" ends option parsing so a message starting with "-" is not read as a flag.
 	return append(args, "--", message)
+}
+
+// cursorCLIModel maps the session model to a Cursor Headless CLI --model value.
+// arctic-tern agentservice fills record.Model from the LLM gateway default
+// (e.g. gpt-4o). Those OpenAI Chat Completions names are rejected by the CLI
+// ("Cannot use this model"), so they are omitted and the CLI login default
+// (Auto) is used instead. Explicit Cursor model ids are passed through.
+func cursorCLIModel(model string) string {
+	switch model {
+	case "",
+		"gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "gpt-4", "gpt-3.5-turbo":
+		return ""
+	default:
+		return model
+	}
 }

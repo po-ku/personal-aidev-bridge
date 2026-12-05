@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, KeyboardEvent, useState } from "react";
 import { SessionInfo } from "../api/client";
 import { ChatMessage, TokenUsage } from "../api/sessions";
 
@@ -15,14 +15,27 @@ export type ChatViewProps = {
 export function ChatView({ session, messages, streaming, error, usage, onSend, onCancel }: ChatViewProps) {
   const [input, setInput] = useState("");
 
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  function submitMessage() {
     const trimmed = input.trim();
     if (!trimmed || streaming) {
       return;
     }
     setInput("");
     onSend(trimmed);
+  }
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    submitMessage();
+  }
+
+  // Enter inserts a newline; Ctrl/Cmd+Enter sends.
+  function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.nativeEvent.isComposing) {
+      return;
+    }
+    e.preventDefault();
+    submitMessage();
   }
 
   return (
@@ -40,7 +53,9 @@ export function ChatView({ session, messages, streaming, error, usage, onSend, o
         {messages.map((m) => (
           <article key={m.id} data-role={m.role}>
             <strong>{m.role === "user" ? "あなた" : "アシスタント"}</strong>
-            <p>{m.content}</p>
+            <p className="chat-message-body" data-testid="chat-message-body">
+              {m.content}
+            </p>
             {m.tools && m.tools.length > 0 && (
               <div>
                 {m.tools.map((tool) => (
@@ -59,13 +74,15 @@ export function ChatView({ session, messages, streaming, error, usage, onSend, o
       {error && <p role="alert">{error}</p>}
 
       <form onSubmit={handleSubmit}>
-        <input
-          type="text"
+        <textarea
           aria-label="メッセージ"
           data-testid="chat-input"
+          className="chat-input"
+          rows={3}
           value={input}
           disabled={streaming}
           onChange={(e) => setInput(e.target.value)}
+          onKeyDown={handleKeyDown}
         />
         {streaming ? (
           <button type="button" data-testid="chat-cancel" onClick={onCancel}>

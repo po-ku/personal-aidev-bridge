@@ -1,0 +1,15 @@
+.chat-message-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0.25rem 0 0;
+}
+
+.chat-input {
+  display: block;
+  width: 100%;
+  min-height: 4.5rem;
+  resize: vertical;
+  box-sizing: border-box;
+  font: inherit;
+  line-height: 1.4;
+}

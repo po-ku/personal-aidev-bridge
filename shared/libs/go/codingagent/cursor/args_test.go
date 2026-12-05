@@ -53,10 +53,16 @@ func TestBuildArgs(t *testing.T) {
 			want:     append(slices.Clone(base), "--resume", "chat-1", "--", "hi"),
 		},
 		{
-			name:    "model is passed through",
+			name:    "cursor model id is passed through",
 			cfg:     codingagent.SessionConfig{WorkDir: "/w", Model: "gpt-5", SandboxMode: codingagent.SandboxModeWorkspaceWrite},
 			message: "hi",
 			want:    append(slices.Clone(base), "--model", "gpt-5", "--", "hi"),
+		},
+		{
+			name:    "llm gateway default gpt-4o is omitted so CLI uses Auto",
+			cfg:     codingagent.SessionConfig{WorkDir: "/w", Model: "gpt-4o", SandboxMode: codingagent.SandboxModeWorkspaceWrite},
+			message: "hi",
+			want:    append(slices.Clone(base), "--", "hi"),
 		},
 		{
 			name:    "a message starting with a hyphen stays a message",

@@ -85,7 +85,7 @@ func runTurn(
 			events, chatID, err := parseLine([]byte(line))
 			if err != nil {
 				a.logger.Warn("skipped undecodable stream line", "error", err.Error())
-				if !emit(codingagent.StreamEvent{Type: codingagent.EventError, Error: err}) {
+				if !emit(errorEvent(err)) {
 					break readLoop
 				}
 				continue
@@ -113,25 +113,13 @@ func runTurn(
 
 		switch {
 		case ctx.Err() != nil:
-			emit(codingagent.StreamEvent{
-				Type:  codingagent.EventError,
-				Error: fmt.Errorf("cursor: turn stopped: %w", context.Cause(ctx)),
-			})
+			emit(errorEvent(fmt.Errorf("cursor: turn stopped: %w", context.Cause(ctx))))
 		case errors.Is(context.Cause(procCtx), context.DeadlineExceeded):
-			emit(codingagent.StreamEvent{
-				Type:  codingagent.EventError,
-				Error: fmt.Errorf("cursor: turn exceeded %d seconds", cfg.MaxExecutionSeconds),
-			})
+			emit(errorEvent(fmt.Errorf("cursor: turn exceeded %d seconds", cfg.MaxExecutionSeconds)))
 		case scanErr != nil:
-			emit(codingagent.StreamEvent{
-				Type:  codingagent.EventError,
-				Error: fmt.Errorf("cursor: read stdout: %w", scanErr),
-			})
+			emit(errorEvent(fmt.Errorf("cursor: read stdout: %w", scanErr)))
 		case waitErr != nil:
-			emit(codingagent.StreamEvent{
-				Type:  codingagent.EventError,
-				Error: fmt.Errorf("cursor: agent exited: %w: stderr: %s", waitErr, stderr.String()),
-			})
+			emit(errorEvent(fmt.Errorf("cursor: agent exited: %w: stderr: %s", waitErr, stderr.String())))
 		}
 
 		a.logger.Debug("cursor turn finished")
@@ -140,6 +128,16 @@ func runTurn(
 	}()
 
 	return ch, nil
+}
+
+// errorEvent builds an EventError with Content set so agentservice SSE and the
+// Web UI can show the message (StreamEvent.Error is json:"-" and is dropped).
+func errorEvent(err error) codingagent.StreamEvent {
+	return codingagent.StreamEvent{
+		Type:    codingagent.EventError,
+		Content: err.Error(),
+		Error:   err,
+	}
 }
 
 // killTurn sends SIGKILL to the whole process group of a turn started by runTurn.
