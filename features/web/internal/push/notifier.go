@@ -63,6 +63,8 @@ func (n *WebPushNotifier) Notify(ctx context.Context, ev notify.Event) error {
 		"title":      ev.Title(),
 		"body":       ev.Body(),
 		"session_id": ev.SessionID,
+		"work_dir":   ev.WorkDir,
+		"url":        DeepLinkURL(ev.WorkDir, ev.SessionID),
 		"kind":       string(ev.Kind),
 	})
 	if err != nil {

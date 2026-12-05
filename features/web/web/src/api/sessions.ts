@@ -91,22 +91,25 @@ export async function getSessionHistory(id: string, workDir: string): Promise<Ch
 // sendMessageStream sends a text message and streams arctic-tern SSE StreamEvents via onEvent.
 export async function sendMessageStream(
   id: string,
-  _workDir: string,
+  workDir: string,
   message: string,
   onEvent: (ev: StreamEvent) => void,
   signal: AbortSignal,
 ): Promise<void> {
-  const resp = await fetch(`/api/v1/sessions/${encodeURIComponent(id)}/messages`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "text/event-stream",
+  const resp = await fetch(
+    `/api/v1/sessions/${encodeURIComponent(id)}/messages?work_dir=${encodeURIComponent(workDir)}`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify({
+        content: [{ type: "text", text: message }],
+      }),
+      signal,
     },
-    body: JSON.stringify({
-      content: [{ type: "text", text: message }],
-    }),
-    signal,
-  });
+  );
 
   if (!resp.ok) {
     const text = await resp.text();

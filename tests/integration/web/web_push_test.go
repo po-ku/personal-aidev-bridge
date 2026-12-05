@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,6 +45,14 @@ func TestWebPushPWAAssetsAndGracefulDisabled(t *testing.T) {
 		}
 		if len(body) == 0 {
 			t.Fatalf("GET %s returned empty body", path)
+		}
+		if path == "/sw.js" {
+			text := string(body)
+			for _, needle := range []string{"work_dir", "notificationclick", "openWindow"} {
+				if !strings.Contains(text, needle) {
+					t.Fatalf("sw.js missing %q", needle)
+				}
+			}
 		}
 	}
 
@@ -162,7 +171,7 @@ func TestWebPushSubscriptionPersistenceAndTrigger(t *testing.T) {
 		t.Fatalf("parse created session: %v (raw=%s)", err, string(createRaw))
 	}
 
-	drainMessageStream(t, client, webURL, created.SessionID)
+	drainMessageStream(t, client, webURL, created.SessionID, ws)
 	waitFor(t, 5*time.Second, func() bool { return pushHits.Load() >= 1 })
 	if pushHits.Load() < 1 {
 		t.Fatalf("expected push service hit after turn complete, hits=%d", pushHits.Load())
@@ -170,18 +179,18 @@ func TestWebPushSubscriptionPersistenceAndTrigger(t *testing.T) {
 
 	pushStatus.Store(http.StatusGone)
 	before := pushHits.Load()
-	drainMessageStream(t, client, webURL, created.SessionID)
+	drainMessageStream(t, client, webURL, created.SessionID, ws)
 	waitFor(t, 5*time.Second, func() bool { return pushHits.Load() > before && countSubscriptions(t, subsPath) == 0 })
 	if countSubscriptions(t, subsPath) != 0 {
 		t.Fatalf("expected subscription removed after 410, still have %d", countSubscriptions(t, subsPath))
 	}
 }
 
-func drainMessageStream(t *testing.T, client *http.Client, webURL, sessionID string) {
+func drainMessageStream(t *testing.T, client *http.Client, webURL, sessionID, workDir string) {
 	t.Helper()
 	msgReq, _ := http.NewRequest(
 		http.MethodPost,
-		webURL+"/api/v1/sessions/"+sessionID+"/messages",
+		webURL+"/api/v1/sessions/"+sessionID+"/messages?work_dir="+mustQueryEscape(workDir),
 		strings.NewReader(`{"content":[{"type":"text","text":"ping"}]}`),
 	)
 	msgReq.Header.Set("Content-Type", "application/json")
@@ -241,6 +250,10 @@ func mustYAMLString(t *testing.T, s string) string {
 		t.Fatalf("yaml marshal: %v", err)
 	}
 	return strings.TrimSpace(string(b))
+}
+
+func mustQueryEscape(s string) string {
+	return url.QueryEscape(s)
 }
 
 func waitFor(t *testing.T, timeout time.Duration, cond func() bool) {

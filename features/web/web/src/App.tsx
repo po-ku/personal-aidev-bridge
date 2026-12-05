@@ -15,6 +15,7 @@ import {
 import { addWorkspace, listWorkspaces, removeWorkspace, Workspace } from "./api/workspaces";
 import { ChatView } from "./components/ChatView";
 import { NewSessionForm } from "./components/NewSessionForm";
+import { clearLaunchParamsFromHistory, parseLaunchParams } from "./launchParams";
 import { isAbsoluteWorkspace } from "./workspace/workspace";
 
 type State =
@@ -41,20 +42,116 @@ export function App() {
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushError, setPushError] = useState<string | null>(null);
+  const [launchError, setLaunchError] = useState<string | null>(null);
 
   const activeWorkDirRef = useRef("");
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
+
+    async function openSessionChat(workDir: string, sess: SessionInfo) {
+      abortRef.current?.abort();
+      abortRef.current = null;
+      setSelectedSession(sess);
+      setMessages([]);
+      setStreaming(false);
+      setChatError(null);
+      setUsage(null);
+      try {
+        const history = await getSessionHistory(sess.id, workDir);
+        if (cancelled || activeWorkDirRef.current !== workDir) {
+          return;
+        }
+        setMessages(history);
+      } catch (err) {
+        if (cancelled || activeWorkDirRef.current !== workDir) {
+          return;
+        }
+        if (err instanceof ApiError && err.status === 401) {
+          setState({ kind: "login" });
+          return;
+        }
+        setChatError(err instanceof Error ? err.message : "履歴の取得に失敗しました");
+      }
+    }
+
+    async function applyLaunchParams(registered: Workspace[]) {
+      const { workDir, sessionId } = parseLaunchParams(window.location.search);
+      if (!workDir) {
+        return;
+      }
+      setLaunchError(null);
+      if (!registered.some((ws) => ws.path === workDir)) {
+        setLaunchError(`未登録のワークスペースです: ${workDir}`);
+        if (!cancelled) {
+          clearLaunchParamsFromHistory();
+        }
+        return;
+      }
+      setInputWorkDir(workDir);
+      activeWorkDirRef.current = workDir;
+      abortRef.current?.abort();
+      abortRef.current = null;
+      setSelectedSession(null);
+      setMessages([]);
+      setStreaming(false);
+      setChatError(null);
+      setUsage(null);
+      setState({ kind: "loading", workDir });
+      try {
+        const sessions = await listSessions(workDir);
+        if (cancelled || activeWorkDirRef.current !== workDir) {
+          return;
+        }
+        setState({ kind: "ready", workDir, sessions });
+        if (sessionId) {
+          const sess = sessions.find((s) => s.id === sessionId);
+          if (sess) {
+            await openSessionChat(workDir, sess);
+          }
+        }
+        if (!cancelled) {
+          clearLaunchParamsFromHistory();
+        }
+      } catch (err) {
+        if (cancelled || activeWorkDirRef.current !== workDir) {
+          return;
+        }
+        if (err instanceof ApiError && err.status === 401) {
+          setState({ kind: "login" });
+          return;
+        }
+        setState({
+          kind: "error",
+          workDir,
+          message: err instanceof Error ? err.message : "セッション一覧の取得に失敗しました",
+        });
+        clearLaunchParamsFromHistory();
+      }
+    }
+
     void listWorkspaces()
-      .then((list) => setWorkspaces(list))
+      .then(async (list) => {
+        if (cancelled) {
+          return;
+        }
+        setWorkspaces(list);
+        await applyLaunchParams(list);
+      })
       .catch((err) => {
+        if (cancelled) {
+          return;
+        }
         if (err instanceof ApiError && err.status === 401) {
           setState({ kind: "login" });
         }
       });
     void getVapidConfig()
       .then((cfg) => {
+        if (cancelled) {
+          return;
+        }
         if (cfg.enabled) {
           setPushEnabled(true);
           setPushPublicKey(cfg.public_key);
@@ -63,8 +160,31 @@ export function App() {
       .catch(() => {
         // Push is optional; hide toggle when config cannot be loaded.
       });
+
+    const onPopState = () => {
+      void listWorkspaces()
+        .then(async (list) => {
+          if (cancelled) {
+            return;
+          }
+          setWorkspaces(list);
+          await applyLaunchParams(list);
+        })
+        .catch((err) => {
+          if (cancelled) {
+            return;
+          }
+          if (err instanceof ApiError && err.status === 401) {
+            setState({ kind: "login" });
+          }
+        });
+    };
+    window.addEventListener("popstate", onPopState);
+
     return () => {
+      cancelled = true;
       abortRef.current?.abort();
+      window.removeEventListener("popstate", onPopState);
     };
   }, []);
 
@@ -392,6 +512,11 @@ export function App() {
           <button type="submit">追加</button>
         </form>
         {wsError && <p role="alert">{wsError}</p>}
+        {launchError && (
+          <p role="alert" data-testid="launch-error">
+            {launchError}
+          </p>
+        )}
       </section>
 
       <form onSubmit={handleSwitch}>

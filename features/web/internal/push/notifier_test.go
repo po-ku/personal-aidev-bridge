@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -24,9 +25,11 @@ func TestWebPushNotifier_SendsAndRemovesGone(t *testing.T) {
 	store := NewStore(storePath)
 
 	var hits int
+	var lastPayload []byte
 	pushSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits++
 		body, _ := io.ReadAll(r.Body)
+		lastPayload = append([]byte(nil), body...)
 		if !bytes.Contains(body, []byte("Turn completed")) {
 			t.Errorf("payload missing title: %s", string(body))
 		}
@@ -67,12 +70,19 @@ func TestWebPushNotifier_SendsAndRemovesGone(t *testing.T) {
 	ev := notify.Event{
 		Kind:       notify.EventTurnCompleted,
 		SessionID:  "S1",
+		WorkDir:    "/ws-a",
 		Summary:    "ok",
 		OccurredAt: time.Now().UTC(),
 	}
 	if err := n.Notify(context.Background(), ev); err != nil {
 		t.Fatalf("Notify #1: %v", err)
 	}
+	assertPushPayload(t, lastPayload, map[string]string{
+		"session_id": "S1",
+		"work_dir":   "/ws-a",
+		"url":        DeepLinkURL("/ws-a", "S1"),
+		"kind":       "turn_completed",
+	})
 	list, _ := store.List()
 	if len(list) != 1 {
 		t.Fatalf("expected subscription to remain after 201, got %d", len(list))
@@ -87,6 +97,55 @@ func TestWebPushNotifier_SendsAndRemovesGone(t *testing.T) {
 	}
 	if hits != 2 {
 		t.Fatalf("hits = %d, want 2", hits)
+	}
+}
+
+func TestWebPushNotifier_EmptyWorkDirFallsBackToRootURL(t *testing.T) {
+	storePath := filepath.Join(t.TempDir(), "subs.yaml")
+	store := NewStore(storePath)
+	if err := store.Add(Subscription{
+		Endpoint: "https://push.example/1",
+		Keys:     Keys{P256dh: "p", Auth: "a"},
+	}); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+
+	var got []byte
+	n := &WebPushNotifier{
+		Store:          store,
+		VAPIDPublicKey: "pub",
+		Subject:        "mailto:test@example.com",
+		privateKey:     "priv",
+		SendFunc: func(_ context.Context, payload []byte, _ Subscription, _ SendOptions) (int, error) {
+			got = append([]byte(nil), payload...)
+			return http.StatusCreated, nil
+		},
+	}
+	ev := notify.Event{
+		Kind:      notify.EventTurnFailed,
+		SessionID: "S2",
+	}
+	if err := n.Notify(context.Background(), ev); err != nil {
+		t.Fatalf("Notify: %v", err)
+	}
+	assertPushPayload(t, got, map[string]string{
+		"session_id": "S2",
+		"work_dir":   "",
+		"url":        "/",
+		"kind":       "turn_failed",
+	})
+}
+
+func assertPushPayload(t *testing.T, raw []byte, want map[string]string) {
+	t.Helper()
+	var payload map[string]string
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		t.Fatalf("unmarshal payload: %v raw=%s", err, string(raw))
+	}
+	for k, v := range want {
+		if payload[k] != v {
+			t.Fatalf("payload[%q] = %q, want %q (raw=%s)", k, payload[k], v, string(raw))
+		}
 	}
 }
 

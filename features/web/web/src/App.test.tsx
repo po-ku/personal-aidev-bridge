@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, discardSession, listSessions, SessionInfo } from "./api/client";
 import { disableBrowserPush, enableBrowserPush, getVapidConfig } from "./api/push";
 import { cancelTurn, createSession, getSessionHistory, sendMessageStream } from "./api/sessions";
@@ -71,9 +71,16 @@ function deferred<T>() {
 
 describe("App", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     listWorkspacesMock.mockResolvedValue([]);
+    listSessionsMock.mockResolvedValue([]);
+    getSessionHistoryMock.mockResolvedValue([]);
     getVapidConfigMock.mockResolvedValue({ enabled: false });
+    window.history.replaceState({}, "", "/");
+  });
+
+  afterEach(() => {
+    window.history.replaceState({}, "", "/");
   });
 
   it("switches workspaces and lists only the target workspace sessions", async () => {
@@ -274,5 +281,65 @@ describe("App", () => {
       expect(getVapidConfigMock).toHaveBeenCalled();
     });
     expect(screen.queryByTestId("push-toggle-btn")).not.toBeInTheDocument();
+  });
+
+  it("opens workspace and session from launch params", async () => {
+    window.history.replaceState({}, "", "/?work_dir=%2Fws-a&session=S1");
+    listWorkspacesMock.mockResolvedValue([{ name: "proj-a", path: "/ws-a" }]);
+    listSessionsMock.mockResolvedValue([
+      { id: "S1", agent_name: "cursor", status: "active", work_dir: "/ws-a" },
+    ]);
+    getSessionHistoryMock.mockResolvedValue([
+      { id: "hist-1", role: "user", content: "hello from history" },
+    ]);
+
+    render(<App />);
+
+    expect(await screen.findByText("hello from history")).toBeInTheDocument();
+    expect(screen.getByTestId("chat-messages")).toBeInTheDocument();
+    expect(listSessionsMock).toHaveBeenCalledWith("/ws-a");
+    expect(getSessionHistoryMock).toHaveBeenCalledWith("S1", "/ws-a");
+    await waitFor(() => {
+      expect(window.location.search).toBe("");
+    });
+  });
+
+  it("ignores session-only launch params without work_dir", async () => {
+    window.history.replaceState({}, "", "/?session=S1");
+    listWorkspacesMock.mockResolvedValueOnce([{ name: "proj-a", path: "/ws-a" }]);
+
+    render(<App />);
+
+    expect(await screen.findByLabelText("ワークスペース")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(listWorkspacesMock).toHaveBeenCalled();
+    });
+    expect(listSessionsMock).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("chat-messages")).not.toBeInTheDocument();
+  });
+
+  it("opens workspace but not chat when launch session is unknown", async () => {
+    window.history.replaceState({}, "", "/?work_dir=%2Fws-a&session=missing");
+    listWorkspacesMock.mockResolvedValueOnce([{ name: "proj-a", path: "/ws-a" }]);
+    listSessionsMock.mockResolvedValueOnce([
+      { id: "S1", agent_name: "cursor", status: "active", work_dir: "/ws-a" },
+    ]);
+
+    render(<App />);
+
+    expect(await screen.findByText(/S1/)).toBeInTheDocument();
+    expect(screen.queryByTestId("chat-messages")).not.toBeInTheDocument();
+    expect(getSessionHistoryMock).not.toHaveBeenCalled();
+  });
+
+  it("does not auto-load unregistered work_dir from launch params", async () => {
+    window.history.replaceState({}, "", "/?work_dir=%2Fws-unknown&session=S1");
+    listWorkspacesMock.mockResolvedValueOnce([{ name: "proj-a", path: "/ws-a" }]);
+
+    render(<App />);
+
+    expect(await screen.findByTestId("launch-error")).toHaveTextContent("未登録のワークスペースです");
+    expect(listSessionsMock).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("chat-messages")).not.toBeInTheDocument();
   });
 });

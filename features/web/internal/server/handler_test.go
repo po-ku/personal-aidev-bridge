@@ -146,11 +146,11 @@ func TestHandler_RejectsPOSTOutsideAPI(t *testing.T) {
 }
 
 type recordingNotifier struct {
-	ch chan string
+	ch chan notify.Event
 }
 
 func (r *recordingNotifier) Notify(_ context.Context, ev notify.Event) error {
-	r.ch <- string(ev.Kind) + ":" + ev.SessionID
+	r.ch <- ev
 	return nil
 }
 
@@ -165,11 +165,11 @@ func TestHandler_NotifiesOnMessageSSEResult(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	recN := &recordingNotifier{ch: make(chan string, 1)}
+	recN := &recordingNotifier{ch: make(chan notify.Event, 1)}
 	srv := httptest.NewServer(NewHandler(mustParseURL(t, upstream.URL), fstest.MapFS{}, recN))
 	defer srv.Close()
 
-	resp, err := http.Post(srv.URL+"/api/v1/sessions/S1/messages", "application/json", strings.NewReader(`{}`))
+	resp, err := http.Post(srv.URL+"/api/v1/sessions/S1/messages?work_dir=%2Fws-a", "application/json", strings.NewReader(`{}`))
 	if err != nil {
 		t.Fatalf("POST messages: %v", err)
 	}
@@ -178,8 +178,8 @@ func TestHandler_NotifiesOnMessageSSEResult(t *testing.T) {
 
 	select {
 	case got := <-recN.ch:
-		if got != "turn_completed:S1" {
-			t.Fatalf("notify = %q, want turn_completed:S1", got)
+		if got.Kind != notify.EventTurnCompleted || got.SessionID != "S1" || got.WorkDir != "/ws-a" {
+			t.Fatalf("notify = %+v, want kind=turn_completed session=S1 work_dir=/ws-a", got)
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("timed out waiting for notify")

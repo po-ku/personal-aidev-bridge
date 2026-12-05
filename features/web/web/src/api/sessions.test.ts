@@ -63,11 +63,33 @@ describe("api/sessions", () => {
     const ac = new AbortController();
     await sendMessageStream("S1", "/ws-a", "hi", (ev) => events.push(ev), ac.signal);
 
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/sessions/S1/messages?work_dir=%2Fws-a",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({
+          Accept: "text/event-stream",
+        }),
+      }),
+    );
     expect(events).toEqual([
       { type: "text", content: "Hello" },
       { type: "tool_use", tool_call_id: "t1", tool_name: "read" },
       { type: "result", usage: { input_tokens: 10, output_tokens: 5 } },
     ]);
+  });
+
+  it("encodes work_dir with spaces in sendMessageStream", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const ac = new AbortController();
+    await sendMessageStream("S1", "/ws a", "hi", () => {}, ac.signal);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/sessions/S1/messages?work_dir=%2Fws%20a",
+      expect.objectContaining({ method: "POST" }),
+    );
   });
 
   it("calls cancel endpoint in cancelTurn", async () => {
