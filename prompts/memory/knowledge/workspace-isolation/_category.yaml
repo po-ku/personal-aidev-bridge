@@ -1,0 +1,5 @@
+category_id: workspace-isolation
+title: Workspace isolation and session lifecycle
+description: Workspace switching unit, per-workspace session isolation, and discard on disk
+created_at: 2026-12-05T07:06:10.678028236Z
+last_updated: 2026-12-05T07:06:10.678028236Z
