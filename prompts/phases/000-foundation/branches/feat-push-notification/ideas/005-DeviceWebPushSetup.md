@@ -27,7 +27,7 @@
 
 - **REQ-PS2: Push 用 URL は HTTPS（secure context）とする**
   - デバイスからの Push 購読・通知受信に使う URL は HTTPS であること。
-  - **仮**: Tailscale Serve で MagicDNS の HTTPS を正規 URL とする（web は loopback または全 IF の `:8080`、Serve が TLS 終端）。  
+  - **決着**: Tailscale Serve の MagicDNS HTTPS を正規 URL とする（tailnet 内のみ。Funnel は使わない。web は loopback または全 IF の `:8080`、Serve が TLS 終端）。  
     — `backlog:e2511d63-5cff-42b1-a6bd-354ced888f2b`
   - 平文 `http://100.x:8080` は Push 対象外と README に明記すること。
 
@@ -117,6 +117,6 @@ flowchart LR
 
 ---
 
-## 6. 決定事項（仮）
+## 6. 決定事項（決着）
 
-- Push 用正規 URL = Tailscale Serve の MagicDNS HTTPS — `backlog:e2511d63-5cff-42b1-a6bd-354ced888f2b`
+- Push 用正規 URL = Tailscale Serve の MagicDNS HTTPS（tailnet 内のみ。Funnel なし） — `backlog:e2511d63-5cff-42b1-a6bd-354ced888f2b`（決着）

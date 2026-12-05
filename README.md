@@ -6,8 +6,8 @@
 
 ターン完了／失敗を端末の通知として受け取るには、**サーバ側で VAPID を有効にし、デバイスからは HTTPS（secure context）で開く**必要があります。平文の `http://100.x.x.x:8080` だけでは Service Worker / Push 購読は動きません。
 
-正規の Push 用 URL（仮）: Tailscale Serve 経由の MagicDNS HTTPS  
-例: `https://<hostname>.tailXXXX.ts.net/`  
+**正規の Push 用 URL（決着）**: Tailscale Serve の MagicDNS HTTPS（**tailnet 内のみ**。Funnel によるインターネット公開はしない）  
+例: `https://<hostname>.tailXXXX.ts.net/`（このホストでは `https://pf-poc-dev.tail46268b.ts.net/`）  
 参照: `backlog:e2511d63-5cff-42b1-a6bd-354ced888f2b`
 
 ### サーバ側（ホストで一度）
