@@ -48,7 +48,8 @@
    ./bin/web -config tmp/web.yaml   # または settings/web.yaml
    ```
 
-   起動ログに `web push enabled` が出ることを確認する。
+   起動ログに `web push enabled` が出ることを確認する。  
+   root の agentd/web をまとめて止め直すときは `./scripts/utils/restart_root_apps.sh`（`--dry-run` 可）を使う。
 
 3. **Tailscale Serve で HTTPS を出す**（web は `127.0.0.1:8080` または `0.0.0.0:8080`）:
 

@@ -165,12 +165,12 @@ exit 1
 
 > 前提: [002-AuditAndPolicyKnowledge](002-AuditAndPolicyKnowledge.md) が実装済み（`bin/policy` / `bin/audit` / `scan_local_assets.sh` 利用可能）。
 
-1. [ ] **Red→Green: check_pr_merged**（テスト → スクリプト）
-2. [ ] **Red→Green: restart_root_apps**（テスト → スクリプト）
-3. [ ] **Red→Green: skills_workspace_close_test → workspace-close.md**
-4. [ ] **`tt prompt update --target all`**
-5. [ ] **README 一行**
-6. [ ] **Verification Plan** → 総合判定記入
+1. [x] **Red→Green: check_pr_merged**（テスト → スクリプト）
+2. [x] **Red→Green: restart_root_apps**（テスト → スクリプト）
+3. [x] **Red→Green: skills_workspace_close_test → workspace-close.md**
+4. [x] **`tt prompt update --target all`**
+5. [x] **README 一行**
+6. [x] **Verification Plan** → 総合判定記入
 
 ## Verification Plan
 
@@ -226,17 +226,29 @@ exit 1
 
 ### 総合判定プロセス（testing-rules §9）
 
-```markdown
 ### 総合判定結果
-**判定**: （実装後）
+
+**判定**: ✅ 動作確認完了
+
 #### テスト結果サマリ
-- 全テスト数 / 成功 / 失敗 / 事実上スキップ:
+- 全テスト数: build + repo 統合（CheckPRMerged / RestartRootApps / SkillsWorkspaceClose / ScanLocalAssets / SkillsPRPrepare）
+- 成功: 全件
+- 失敗: 0 件
+- 事実上スキップ: 0 件
+
 #### チェック項目の結果
 | # | チェック項目 | 結果 | 備考 |
 |---|------------|------|------|
-| 1-7 | （§9.2） |  |  |
+| 1 | スキップされたテスト | ✅ | SKIP/TODO なし |
+| 2 | 部分的なエラー | ✅ | 異常ログなし |
+| 3 | 迂回処理による偽成功 | ✅ | 偽 gh / ROOT スタブで本線検証 |
+| 4 | アダプタ・コンフィグの誤適用 | ✅ | GH_BIN / ROOT で注入先を固定 |
+| 5 | テスト間の依存・順序問題 | ✅ | specify 単独 PASS |
+| 6 | カバレッジの妥当性 | ✅ | W2/W7/C1 静的＋スクリプト統合を新規 |
+| 7 | 外部システムの状態 | ✅ | repo のみ（実 gh / 実 close は必須外） |
+
 #### 判定理由
-```
+Verification Plan の指定フィルタがすべて PASS。実 `tt close` は仕様どおり CI 必須外。`tt prompt update --target all` 済み。
 
 ## Documentation
 
