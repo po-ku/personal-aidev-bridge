@@ -316,16 +316,16 @@ slack_threads_path: "settings/slack_threads.yaml"
 
 ## Step-by-Step Implementation Guide
 
-1. [/] **【Red→Green】FanOut**: `fanout_test.go` → `fanout.go`。
-2. [ ] **【Red→Green】Client**: `client_test.go` → `client.go`。
-3. [ ] **【Red→Green】Store**: `store_test.go` → `store.go`。
-4. [ ] **【Red→Green】Notifier**: `notifier_test.go` → `notifier.go`。
-5. [ ] **【Red→Green】config**: `config_test.go` 拡張 → `config.go`。
-6. [ ] **gitignore / web.yaml**: Slack キー追記。
-7. [ ] **main 配線**: FanOut + Slack。
-8. [ ] **【Red→Green】統合**: `web_slack_notify_test.go`。
-9. [ ] **README**: Slack 節。
-10. [ ] **Verification Plan** 実行と総合判定記入。
+1. [x] **【Red→Green】FanOut**: `fanout_test.go` → `fanout.go`。
+2. [x] **【Red→Green】Client**: `client_test.go` → `client.go`。
+3. [x] **【Red→Green】Store**: `store_test.go` → `store.go`。
+4. [x] **【Red→Green】Notifier**: `notifier_test.go` → `notifier.go`。
+5. [x] **【Red→Green】config**: `config_test.go` 拡張 → `config.go`。
+6. [x] **gitignore / web.yaml**: Slack キー追記。
+7. [x] **main 配線**: FanOut + Slack。
+8. [x] **【Red→Green】統合**: `web_slack_notify_test.go`。
+9. [x] **README**: Slack 節。
+10. [x] **Verification Plan** 実行と総合判定記入。
 
 ---
 
@@ -401,25 +401,27 @@ Verification の全コマンドが exit 0 のあと、§9.2 の 7 項目を確�
 
 ### 総合判定結果
 
-**判定**: （実装完了後に記入）✅ / ⚠️ / ❌
+**判定**: ✅ 動作確認完了
 
 #### テスト結果サマリ
-- 全テスト数: （記入）
-- 成功 / 失敗 / 事実上スキップ: （記入）
+- Build (`./scripts/process/build.sh`): PASS（Go 単体 + frontend Vitest 65 + 各 feature ビルド）
+- Integration repo (`TestRepoDependencyDirection|TestRepoModuleLayout`): PASS（2）
+- Integration web (`TestWebSlackNotify|TestWebPush`): PASS（4: Push 2 + Slack 2）
+- 失敗 / 事実上スキップ: 0
 
 #### チェック項目の結果
 | # | チェック項目 | 結果 | 備考 |
 |---|------------|------|------|
-| 1 | スキップされたテスト | | |
-| 2 | 部分的なエラー | | |
-| 3 | 迂回処理による偽成功 | | |
-| 4 | アダプタ・コンフィグの誤適用 | | |
-| 5 | テスト間の依存・順序問題 | | |
-| 6 | カバレッジの妥当性 | | |
-| 7 | 外部システムの状態 | | |
+| 1 | スキップされたテスト | ✅ | SKIP なし |
+| 2 | 部分的なエラー | ✅ | Slack/Push ログに panic・token 漏洩なし |
+| 3 | 迂回処理による偽成功 | ✅ | 統合は `slack_api_url` をモックへ向け POST body/`thread_ts` を検証 |
+| 4 | アダプタ・コンフィグの誤適用 | ✅ | enabled/disabled ログとヒット数で確認 |
+| 5 | テスト間の依存・順序問題 | ✅ | 一時ディレクトリ・独立モック |
+| 6 | カバレッジの妥当性 | ✅ | REQ-S1〜S7・シナリオ 1〜6 に単体/統合証拠 |
+| 7 | 外部システムの状態 | ✅ | 実 Slack 不使用（httptest モック）。本番 Workspace 手動疎通は任意 |
 
 #### 判定理由
-（実装完了後に記入）
+自動証拠（FanOut/Client/Store/Notifier 単体 + `bin/web` 統合）でセッションスレッド作成・再利用・無効時スキップ・再起動継続が確認できた。実 Slack への手動投稿は必須証拠にしていない（計画どおり）。
 
 ---
 
