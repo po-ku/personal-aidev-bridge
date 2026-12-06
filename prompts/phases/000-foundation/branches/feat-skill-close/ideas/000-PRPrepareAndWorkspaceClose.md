@@ -1,8 +1,10 @@
 # 000: PR Prepare と Workspace Close スキル
 
 > **関連**: [create-pull-request](../../../../../../prompts/manifest/code_content/procedures/create-pull-request.md)／ [knowledge-database](../../../../../../prompts/manifest/code_content/capabilities/knowledge-database.md)／ `tt open` / `tt close`  
+> **判断・audit 知識**: [001-AuditAndPolicyKnowledge](001-AuditAndPolicyKnowledge.md)（本仕様の取り込み判定が呼ぶ汎用 policy/audit。クローズ専用ストアは置かない）  
 > **検討メモ**: [feat-skill-close-spec-notes.md](../../../../../../tmp/feat-skill-close-spec-notes.md)（作業中退避）  
-> **先送り**: ws-close audit / KDB 正式化 — `backlog:7ea47bfe-8198-4c76-98c0-72f33d641931`
+> **先送り**: policy/audit の正式 distill・pack・検索 UX — `backlog:7ea47bfe-8198-4c76-98c0-72f33d641931`  
+> **実装状況**: `pr-prepare` は計画 [000-PRPrepare](../plans/000-PRPrepare.md) で実装済み。`workspace-close` と知識側は 001 承認後の計画で扱う。
 
 ## 1. 背景 (Background)
 
@@ -12,7 +14,7 @@
 2. **マージ後の WS クローズ**: `origin/main` への pull、gitignore 資産（例: `tmp/vapid.env`、`settings/push_subscriptions.yaml`）の本体取り込み、アプリ再起動、`tt close` による破棄、が手作業。取り込む／取り込まない判断がスキルに焼き付くと、ケースが増えるたびにスキル更新が必要になる。
 3. **実例**: `feat-push-notification` クローズ時、コミット済み差分は本体コピー不要だった一方、VAPID 鍵と購読 YAML はコピー推奨、`settings/workspaces.yaml` はそのままコピー不可、といったパス固有の判断が発生した。
 
-本仕様は、上記を **エージェント向けスキル 2 本**として固定し、判断の再利用は **スキル本文ではなく知識DB（ws-close）** に蓄える。スキルは Cursor 以外のエージェントにも `tt prompt update` で展開できる形（manifest 正本）とする。`tt` への新サブコマンド追加自体は範囲外とする。
+本仕様は、上記を **エージェント向けスキル 2 本**として固定する。判断の再利用と事実の監査は **スキル本文ではなく汎用 policy/audit 知識（仕様 001）** に蓄える。スキルは Cursor 以外のエージェントにも `tt prompt update` で展開できる形（manifest 正本）とする。`tt` への新サブコマンド追加自体は範囲外とする。
 
 ---
 
@@ -29,7 +31,7 @@
 
 - **REQ-C2: `tt` 新サブコマンドは範囲外**
   - 本仕様で `tt pr-prepare` / `tt workspace-close` のような CLI エントリを追加しない。
-  - ただし成果物（スキル・再起動スクリプト・ws-close 知識の入口）は、Cursor 以外のエージェントでも同じ手順を辿れること。
+  - ただし成果物（スキル・再起動スクリプト・policy/audit 知識の入口）は、Cursor 以外のエージェントでも同じ手順を辿れること。
 
 #### pr-prepare
 
@@ -64,30 +66,22 @@
 
 - **REQ-W4: 本体への取り込み判定**
   - WS（`work/<branch>/`）に、本体へ取り込むべきローカル資産が無いか確認する。
-  - 初回候補の例（スキルにハードコードしすぎず、発見＋知識DB 参照で扱う）:
+  - 初回候補の例（スキルにハードコードしすぎず、発見＋知識参照で扱う）:
     - `tmp/vapid.env`
     - `settings/push_subscriptions.yaml`
     - `settings/workspaces.yaml`（パス書き換えが必要。無編集コピー禁止）
     - backlog / kdb の `data/` など gitignore 作業データ
     - その他の未追跡・ローカル限定ファイル
-  - 判断は **過去の ws-close 知識を参照**する。
+  - 判断は **仕様 001 の policy** を参照する（クローズ専用ストアは置かない）。
   - **初めて**、または記録が「次回も確認する（ask）」なら **ユーザー確認**する。確認では少なくとも次を取る:
     - 実施可否
     - 次回自動実施可否（`auto_copy` / `ask` / `skip`）
-    - 判断内容の記録
-  - コピーした／しなかったファイルは **audit として記録**する。
+    - 判断内容の記録（policy-upsert）
+  - コピーした／しなかったファイルは **仕様 001 の audit** として記録する。
 
-- **REQ-W5: 判断キーはカテゴリ＋パス**
-  - 知識のキーは **カテゴリ（意味）と具体パス（または path glob）の両方**を持つ。
-  - 次回判定の主キーはカテゴリ。audit とユーザー向け表示には実パスを残す。
-
-- **REQ-W6: 判断・audit の置き場（本仕様の MVP）**
-  - 新規知識DB **`ws-close`** を `shared/kdb/ws-close/` に置く（corpus は Git 正本候補、data は gitignore）。
-  - エージェントは DB/ファイルを直接いじらず、目的別 CLI（`tt kdb ws-close …` または同等の薄い入口）経由とする。
-  - 本仕様の範囲:
-    - 判断ポリシーの lookup / upsert
-    - append-only の audit 最小（イベント追記と一覧）
-  - 蒸留・pack・保持期間・検索 UX など知識DB 正式化は本仕様の Must 外（先送り） — `backlog:7ea47bfe-8198-4c76-98c0-72f33d641931`
+- **REQ-W5 / REQ-W6: 判断キーと置き場**
+  - **本仕様では詳細を定義しない。** カテゴリ＋パス、policy/audit のレコード形・CLI・置き場は仕様 001 に委譲する。
+  - 本スキルは仕様 001 のゲート CLI を呼ぶことだけを要件とする。
 
 - **REQ-W7: 取り込み後の再起動**
   - 取り込み完了後、root の **agentd / web を再起動**する。
@@ -102,14 +96,14 @@
 
 - **REQ-O1: pr-prepare から create-pull-request を capability 参照で薄く呼ぶ**
   - 手順全文の複製を避け、manifest の参照で既存 PR 作成手順に寄せる。
-- **REQ-O2: ws-close 初回シード**
-  - push 関連（`vapid.env` / `push_subscriptions.yaml`）など既知カテゴリの初期ポリシーを corpus にシードしてよい。
+- **REQ-O2: 初回シード**
+  - push 関連などの初期 policy シードは **仕様 001 の任意要件**に委譲する（本仕様では定義しない）。
 
 ### 2.3 制約・対象外
 
 - `tt` への新サブコマンド追加（close / prepare の CLI 化）は対象外。
 - 強制 close（未マージ PR の破棄）は対象外。
-- ws-close 知識DB の正式四段階（蒸留・退避・再構築の厚い実装）は対象外（先送り backlog）。
+- policy/audit 知識DB の正式四段階（蒸留・退避・再構築の厚い実装）は対象外（仕様 001 / backlog 先送り）。
 - 実 Browser / 実 Bugbot クラウド課金の E2E 自動化は必須としない（サブエージェント起動手順の文書化と、可能な範囲の結合テストで足りる）。
 
 ---
@@ -128,12 +122,12 @@ flowchart TB
     C1[root で実行 / ブランチ確認] --> C2[PR マージ確認]
     C2 --> C3[main pull]
     C3 --> C4[資産スキャン]
-    C4 --> C5[ws-close lookup]
+    C4 --> C5[policy-lookup 仕様001]
     C5 --> C6{ask?}
-    C6 -->|yes| C7[ユーザ確認と upsert]
+    C6 -->|yes| C7[ユーザ確認と policy-upsert]
     C6 -->|auto/skip| C8[コピー or スキップ]
     C7 --> C8
-    C8 --> C9[audit append]
+    C8 --> C9[audit-append 仕様001]
     C9 --> C10[restart_root_apps.sh]
     C10 --> C11["tt close feature"]
   end
@@ -146,16 +140,12 @@ flowchart TB
 | `pr-prepare` | `prompts/manifest/code_content/capabilities/pr-prepare.md` | `tt prompt update` |
 | `workspace-close` | `prompts/manifest/code_content/capabilities/workspace-close.md` | 同上 |
 
-スキル本文には「いつ・何を呼ぶか」を書き、操作詳細は CLI `help` と既存スキル参照に寄せる（knowledge-database 契約に整合）。
+スキル本文には「いつ・何を呼ぶか」を書き、操作詳細は CLI `help` と既存スキル参照に寄せる（knowledge-database 契約に整合）。policy/audit の操作詳細は仕様 001 の CLI `help` に寄せる。
 
-### 3.2 ws-close 知識（MVP）
+### 3.2 判断・audit 知識
 
-| 種別 | 内容例 |
-| --- | --- |
-| 判断レコード | `uuid`, `category`, `path_glob`, `action`=`ask`\|`auto_copy`\|`skip`, `reason`, `updated_at` |
-| audit イベント | `uuid`, `at`, `branch`, `path`, `category`, `decision`, `copied` bool, `note` |
-
-判断の突き合わせ: スキャンしたパスをカテゴリへ分類 → カテゴリ（および path_glob）で lookup → 無ければ ask。
+クローズ専用の `shared/kdb/ws-close` は **採用しない**。  
+汎用 policy / audit（レコード形・コマンド分離・置き場）は **仕様 001** を正とする。本スキルはそれを最初の利用例として呼ぶ。
 
 ### 3.3 再起動スクリプト
 
@@ -166,10 +156,10 @@ flowchart TB
 ### 3.4 設計上の決定（本仕様で確定）
 
 1. スキルは 2 本。契機は「PR 作成依頼」「WS クローズ依頼」。
-2. 判断はスキル更新ではなく `ws-close` 知識へ。
-3. 判断キーはカテゴリ＋パス。
-4. audit は本仕様で最小 append。正式 KDB 化は別 — `backlog:7ea47bfe-8198-4c76-98c0-72f33d641931`。
-5. 破棄は `tt close`。未マージは失敗終了。
+2. 判断・audit はスキル更新ではなく **仕様 001 の汎用知識**へ（クローズ専用 KDB は作らない）。
+3. 破棄は `tt close`。未マージは失敗終了。
+4. 再起動は専用スクリプト。
+5. policy/audit の正式 distill / pack は先送り — `backlog:7ea47bfe-8198-4c76-98c0-72f33d641931`。
 
 ---
 
@@ -187,7 +177,7 @@ flowchart TB
 1. root で「WS クローズ」と依頼しブランチ未指定 → ユーザー確認を求める。
 2. 対象 PR が未マージ → 失敗終了し、`tt close` しない。
 3. マージ済みブランチを指定 → root で pull → WS をスキャン。
-4. 初回の `tmp/vapid.env` / `settings/push_subscriptions.yaml` → ユーザー確認。コピー可否と「次回自動可否」を聞き、判断を ws-close に記録。コピー有無を audit に残す。
+4. 初回の `tmp/vapid.env` / `settings/push_subscriptions.yaml` → ユーザー確認。コピー可否と「次回自動可否」を聞き、**仕様 001 の policy** に記録。コピー有無を **仕様 001 の audit** に残す。
 5. `settings/workspaces.yaml` は無編集コピーしない（確認または skip）。
 6. 取り込み後、再起動スクリプトで root の agentd / web が立ち上がる。
 7. `tt close <branch>` で worktree が消える。
@@ -200,9 +190,9 @@ flowchart TB
 | 要件 | 検証手段 |
 | --- | --- |
 | REQ-C1 / スキル正本 | manifest に capability が存在し、`tt prompt update --target cursor`（および他 1 ターゲット）で skills に展開されること |
-| REQ-P1〜P4 | スキル手順のレビュー＋（可能なら）サブエージェント起動を要する手動シナリオ 4.1。自動では「スキルが Bugbot 起動と create-pull-request 参照を含む」静的検査 |
+| REQ-P1〜P4 | スキル手順のレビュー＋（可能なら）サブエージェント起動を要する手動シナリオ 4.1。自動では「スキルが Bugbot 起動と create-pull-request 参照を含む」静的検査（計画 000 で実施済み） |
 | REQ-W2 | 未マージ時に非 0 終了するガードを、スクリプトまたは CLI テストで固定（モック / 偽 gh 結果でも可） |
-| REQ-W5 / W6 | ws-close の lookup/upsert/audit append を CLI の成功 JSON で単体検証 |
+| REQ-W4（知識呼び出し） | workspace-close スキルが仕様 001 の policy/audit CLI を呼ぶ静的検査。CLI 自体の単体は仕様 001 |
 | REQ-W7 | 再起動スクリプトの dry-run または pid ファイル更新をシェルテストで検証 |
 | REQ-W8 | ドキュメント上 `tt close` 呼び出しが必須手順であること（静的）。破壊的な実 close は CI 必須にしない |
 
@@ -231,7 +221,6 @@ flowchart TB
 | PR 作成 | 既存 create-pull-request を含む |
 | close 対象 | 未指定時はユーザー確認 |
 | 未マージ | 失敗終了 |
-| 判断ストア | `shared/kdb/ws-close`（カテゴリ＋パス） |
-| audit | 本仕様は最小 append。正式化は先送り `backlog:7ea47bfe-8198-4c76-98c0-72f33d641931` |
+| 判断・audit ストア | **仕様 001 の汎用 policy/audit**（クローズ専用 `ws-close` KDB は不採用） |
 | 再起動 | 専用スクリプト |
 | 破棄 | `tt close` |
