@@ -122,12 +122,12 @@ flowchart TB
     C1[root で実行 / ブランチ確認] --> C2[PR マージ確認]
     C2 --> C3[main pull]
     C3 --> C4[資産スキャン]
-    C4 --> C5[policy-lookup 仕様001]
+    C4 --> C5["bin/policy lookup"]
     C5 --> C6{ask?}
-    C6 -->|yes| C7[ユーザ確認と policy-upsert]
+    C6 -->|yes| C7["ユーザ確認と bin/policy upsert"]
     C6 -->|auto/skip| C8[コピー or スキップ]
     C7 --> C8
-    C8 --> C9[audit-append 仕様001]
+    C8 --> C9["bin/audit append"]
     C9 --> C10[restart_root_apps.sh]
     C10 --> C11["tt close feature"]
   end
@@ -221,6 +221,6 @@ flowchart TB
 | PR 作成 | 既存 create-pull-request を含む |
 | close 対象 | 未指定時はユーザー確認 |
 | 未マージ | 失敗終了 |
-| 判断・audit ストア | **仕様 001 の汎用 policy/audit**（クローズ専用 `ws-close` KDB は不採用） |
+| 判断・audit ストア | **仕様 001**: 別 KDB `policy` / `audit`、別バイナリ `bin/policy` / `bin/audit`（クローズ専用 `ws-close` は不採用） |
 | 再起動 | 専用スクリプト |
 | 破棄 | `tt close` |

@@ -1,7 +1,7 @@
 # 001: 汎用 Audit / Policy 知識
 
 > **関連**: [knowledge-database](../../../../../../prompts/manifest/code_content/capabilities/knowledge-database.md)／ [000-PRPrepareAndWorkspaceClose](000-PRPrepareAndWorkspaceClose.md)（最初の利用例: workspace-close）  
-> **仮の決定**: KDB id / CLI 入口名 — `backlog:6456300a-1ba3-407c-bfe5-3a85ba14a5f1`  
+> **決着**: KDB id / CLI 入口 — `backlog:6456300a-1ba3-407c-bfe5-3a85ba14a5f1`（別 KDB `policy` / `audit`、別バイナリ）  
 > **先送り**: 蒸留・pack・検索 UX の正式化 — `backlog:7ea47bfe-8198-4c76-98c0-72f33d641931`
 
 ## 1. 背景 (Background)
@@ -24,10 +24,10 @@
 
 #### 知識の分離
 
-- **REQ-K1: policy と audit を別概念・別コマンド群にする**
+- **REQ-K1: policy と audit を別概念・別知識DB・別バイナリにする**
   - **policy**: 「次はどうするか」のルール。upsert 可能。
   - **audit**: 「今回何をしたか」の事実。append-only。
-  - エージェント向け入口はサブコマンド（または同等の分離された入口）で分ける。1 バイナリに同居してよいが、名前空間は混在させない。
+  - 性質が異なるため **別 KDB**（id: `policy` / `audit`）と **別バイナリ**（例: `bin/policy` / `bin/audit`）とする。コマンド群も混在させない。
 
 - **REQ-K2: クローズ実行を知識 CLI に含めない**
   - 知識 CLI は永続化と照会のみ。`git pull` / `cp` / 再起動 / `tt close` / ユーザー対話は行わない。
@@ -48,10 +48,10 @@
     - `auto_copy` … 次回は確認せず実施（コピー等。実施自体は利用側）
     - `skip` … 次回は実施しない
 
-- **REQ-P2: 操作**
-  - `policy-lookup`（category で取得。無ければ not found）
-  - `policy-upsert`（同 category は UUID 維持で更新）
-  - `policy-list`
+- **REQ-P2: 操作（`bin/policy`）**
+  - `lookup`（category で取得。無ければ not found）
+  - `upsert`（同 category は UUID 維持で更新）
+  - `list`
 
 #### audit
 
@@ -66,16 +66,18 @@
     - `copied`（bool。実施有無）
     - `note`
 
-- **REQ-A2: 操作**
-  - `audit-append`（追記のみ。更新・削除 API は本仕様の Must 外）
-  - `audit-list`（任意で branch 等フィルタ）
+- **REQ-A2: 操作（`bin/audit`）**
+  - `append`（追記のみ。更新・削除 API は本仕様の Must 外）
+  - `list`（任意で branch 等フィルタ）
 
 #### 置き場とゲート
 
-- **REQ-S1: 知識DBとして置く**
-  - `{kdb-root}/<kdb-id>/`（既定 kdb-root は `shared/kdb`）に corpus（Git 正本候補）と data（gitignore）を持つ。
-  - エージェントはファイル／DB を直接いじらず、目的別 CLI 経由とする（knowledge-database 契約）。
-  - **仮**: 単一 KDB に policy と audit の両レコードを載せる。KDB id / バイナリ名は仮 — `backlog:6456300a-1ba3-407c-bfe5-3a85ba14a5f1`（例示 id: `agent-decision`）。
+- **REQ-S1: 知識DBとして置く（2 系統）**
+  - 既定 kdb-root は `shared/kdb`。各 id は corpus（Git 正本候補）と data（gitignore）を持つ。
+  - **`shared/kdb/policy/`** … policy レコード。入口は **`bin/policy`**（`lookup` / `upsert` / `list` 等）。
+  - **`shared/kdb/audit/`** … audit レコード。入口は **`bin/audit`**（`append` / `list` 等）。
+  - エージェントはファイル／DB を直接いじらず、各目的別 CLI 経由とする（knowledge-database 契約）。
+  - 決着: `backlog:6456300a-1ba3-407c-bfe5-3a85ba14a5f1`。
 
 - **REQ-S2: 成功契約**
   - 操作成功は stdout の JSON 一つ。
@@ -89,7 +91,7 @@
 #### 最初の利用例（仕様 000 との接続）
 
 - **REQ-U1: workspace-close が最初の利用側**
-  - 仕様 000 の取り込み判定は、本知識の policy-lookup / upsert と audit-append を呼ぶ。
+  - 仕様 000 の取り込み判定は、`bin/policy lookup|upsert` と `bin/audit append` を呼ぶ。
   - 初回候補カテゴリ例（利用側の分類。知識本体はカテゴリ文字列を制約しすぎない）:
     - `vapid_env` / `tmp/vapid.env`
     - `push_subscriptions` / `settings/push_subscriptions.yaml`
@@ -119,17 +121,17 @@
 ```mermaid
 flowchart LR
   subgraph skill [利用側スキル例: workspace-close]
-    S1[候補発見] --> S2[policy-lookup]
+    S1[候補発見] --> S2["bin/policy lookup"]
     S2 --> S3{ask?}
-    S3 -->|yes| S4[ユーザ確認と policy-upsert]
+    S3 -->|yes| S4["ユーザ確認と bin/policy upsert"]
     S3 -->|auto/skip| S5[実施 or スキップ]
     S4 --> S5
-    S5 --> S6[audit-append]
+    S5 --> S6["bin/audit append"]
   end
 
-  subgraph kdb [汎用 policy/audit 知識]
-    P[policy store]
-    A[audit store]
+  subgraph kdb [別 KDB]
+    P["shared/kdb/policy + bin/policy"]
+    A["shared/kdb/audit + bin/audit"]
   end
 
   S2 --> P
@@ -141,27 +143,27 @@ flowchart LR
 
 | 要素 | 役割 |
 | --- | --- |
-| 知識ストア | policy / audit レコードの永続化（data + corpus） |
-| 目的別 CLI | `policy-*` / `audit-*`（+ 任意の薄い pipeline） |
-| タイミングスキル | いつ呼ぶか。最初は仕様 000 の `workspace-close`。必要なら本知識専用の短い capability を足してもよい |
+| `shared/kdb/policy/` + `bin/policy` | 次回ルールの永続化・照会 |
+| `shared/kdb/audit/` + `bin/audit` | 実施事実の追記・一覧 |
+| タイミングスキル | いつ呼ぶか。最初は仕様 000 の `workspace-close`。必要なら短い capability を足してもよい |
 | 利用側オーケストレーション | 仕様 000 のスキル・スクリプト |
 
 ### 3.2 蓄積と蒸留の関係
 
 | 段階 | 本仕様での扱い |
 | --- | --- |
-| 蓄積 | `audit-append` / `policy-upsert`（固有コマンド名「accumulate」は無い） |
-| 蒸留 | Must 外。将来 audit 履歴から policy を整理する想定 |
-| 退避・再構築 | pipeline は薄いスタブ可。正式化は先送り backlog |
+| 蓄積 | `bin/audit append` / `bin/policy upsert`（固有コマンド名「accumulate」は無い） |
+| 蒸留 | Must 外。将来 audit 履歴から policy を整理する想定（別 DB 間の処理） |
+| 退避・再構築 | 各 KDB の pipeline は薄いスタブ可。正式化は先送り backlog |
 
 ### 3.3 設計上の決定（本仕様で確定）
 
-1. policy と audit は別概念・別コマンド群。
+1. policy と audit は別概念・**別 KDB・別バイナリ**。
 2. 知識 CLI はクローズ実行を含まない。
 3. 判定主キーは policy の `category`。パスは表示・突合用。
 4. 最初の利用例は workspace-close（仕様 000）。知識自体はクローズ専用にしない。
 5. 正式 distill / pack / 検索は先送り — `backlog:7ea47bfe-8198-4c76-98c0-72f33d641931`。
-6. KDB id / bin 名は仮 — `backlog:6456300a-1ba3-407c-bfe5-3a85ba14a5f1`。
+6. KDB id は `policy` / `audit`。CLI は `bin/policy` / `bin/audit` — `backlog:6456300a-1ba3-407c-bfe5-3a85ba14a5f1`。
 
 ### 3.4 旧計画との関係
 
@@ -173,17 +175,18 @@ flowchart LR
 
 ### 4.1 policy / audit CLI（知識単体）
 
-1. 空ストアで `policy-lookup --category vapid_env` → not found（成功 JSON、`found=false`）。
-2. `policy-upsert` で `action=ask` を登録 → 同 category で lookup 成功。UUID が付く。
+1. 空ストアで `bin/policy lookup --category vapid_env` → not found（成功 JSON、`found=false`）。
+2. `bin/policy upsert` で `action=ask` を登録 → 同 category で lookup 成功。UUID が付く。
 3. 同 category を `action=auto_copy` で upsert → UUID 維持、action 更新。
-4. `audit-append` で copy イベントを 1 件追記 → `audit-list` で見える。
+4. `bin/audit append` で copy イベントを 1 件追記 → `bin/audit list` で見える。
 5. 不正 `action` → 非 0（usage または business）と `ok:false`。
-6. 知識 CLI を呼んでも worktree ファイルがコピーされない（副作用なし）。
+6. いずれの知識 CLI を呼んでも worktree ファイルがコピーされない（副作用なし）。
+7. `shared/kdb/policy` と `shared/kdb/audit` のデータが互いに混ざらないこと。
 
 ### 4.2 利用例: workspace-close（仕様 000 との結合イメージ）
 
-1. クローズ手順中、候補 category を policy-lookup。`ask` または未登録ならユーザー確認のうえ upsert。
-2. 実施有無を audit-append。
+1. クローズ手順中、候補 category を `bin/policy lookup`。`ask` または未登録ならユーザー確認のうえ upsert。
+2. 実施有無を `bin/audit append`。
 3. 次回同じ category が `auto_copy` なら確認を飛ばし、audit だけ残る。
 4. `workspaces_yaml` は通常 skip（無編集コピーしない）。
 
@@ -193,11 +196,11 @@ flowchart LR
 
 | 要件 | 検証手段 |
 | --- | --- |
-| REQ-K1 / P2 / A2 | CLI 単体（または feature 単体）で policy-* / audit-* の JSON・終了コード |
+| REQ-K1 / P2 / A2 | `bin/policy` / `bin/audit` それぞれの単体で JSON・終了コード |
 | REQ-K2 | テストで CLI 実行後に一時 worktree ファイルが増減しないこと。スキル静的検査で「CLI が cp/tt close しない」旨 |
 | REQ-P1 / A1 | ラウンドトリップ（upsert→lookup、append→list）でフィールド一致 |
-| REQ-S1 / S2 | `--root` 一時ディレクトリ、help が空ストアで読めること |
-| REQ-U1 | 仕様 000 側スキルが本 CLI を呼ぶ静的検査（実装計画で具体化）。結合の破壊的 close は CI 必須にしない |
+| REQ-S1 / S2 | 各 `--root` 一時ディレクトリ、help が空ストアで読めること。2 KDB が隔離されていること |
+| REQ-U1 | 仕様 000 側スキルが両 CLI を呼ぶ静的検査（実装計画で具体化）。結合の破壊的 close は CI 必須にしない |
 
 ### ビルド・全体検証
 
@@ -205,7 +208,7 @@ flowchart LR
    `scripts/process/build.sh`
 
 2. 知識 CLI / スクリプト系（実装配置に合わせる）:
-   `scripts/process/integration_test.sh --categories "repo" --specify "Policy|Audit|AgentDecision|WorkspaceClose"`
+   `scripts/process/integration_test.sh --categories "repo" --specify "Policy|Audit|WorkspaceClose"`
 
 3. agentd / web 本体を変更しない場合、それらのカテゴリ追加実行は必須としない。
 
@@ -216,9 +219,11 @@ flowchart LR
 | 項目 | 決定 |
 | --- | --- |
 | 範囲 | 汎用 policy / audit 知識。クローズ専用にしない |
-| 分離 | policy と audit は別コマンド群 |
+| 分離 | **別 KDB・別バイナリ**（性質が異なるため） |
+| KDB id | `policy` / `audit`（`shared/kdb/policy`・`shared/kdb/audit`） |
+| CLI | `bin/policy` / `bin/audit` |
 | 実行 | 知識 CLI に pull/cp/restart/tt close を含めない |
 | policy 主キー | category（path_glob は付随） |
 | 利用例 | workspace-close（仕様 000）が最初 |
 | distill / 正式 pack | 先送り `backlog:7ea47bfe-8198-4c76-98c0-72f33d641931` |
-| KDB id / bin 名 | 仮 `backlog:6456300a-1ba3-407c-bfe5-3a85ba14a5f1` |
+| 命名の決着 | `backlog:6456300a-1ba3-407c-bfe5-3a85ba14a5f1` |
