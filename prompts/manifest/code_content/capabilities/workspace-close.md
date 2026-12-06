@@ -48,18 +48,22 @@ scripts:
 ## Step 4 — スキャンと取り込み
 
 1. `./scripts/utils/scan_local_assets.sh --worktree work/<branch>` で候補 JSON を得る。
-2. 各候補について:
+2. 各候補について（候補の `exists` / `path` / `category` を使う）:
    1. `./bin/policy lookup --category <category>` を実行する。
    2. `found=false` または `action=ask` のとき、ユーザーに **確認**する:
-      - 今回コピーするか
+      - 今回コピーするか（`exists=false` の候補はコピー不可と説明する）
       - 次回の action（`auto_copy` / `ask` / `skip`）
       - 理由（短文）
       - 決まったら `./bin/policy upsert --category <category> --path-glob <path_glob> --action <action> --reason <reason>`
-   3. `action=auto_copy` → 確認をスキップして copy する。
-   4. `action=skip` → copy しない。
-   5. `workspaces_yaml` は無編集の raw copy を禁止する（seed も skip。ユーザーが upsert しても raw copy しない）。
-   6. copy する場合: `cp` で `work/<branch>/<path>` → リポジトリ root の `<path>`（親ディレクトリを先に作成）。
-   7. 毎回 `./bin/audit append --branch <branch> --path <path> --category <category> --decision <copy|skip|...> [--copied] [--note ...]` を実行する。
+   3. `action=skip` → copy しない。
+   4. `workspaces_yaml` は無編集の raw copy を禁止する（seed も skip。ユーザーが upsert しても raw copy しない）。
+   5. **copy 判定の前に存在を確かめる**:
+      - 候補 JSON の `exists` が false、または `work/<branch>/<path>` が無い → **copy しない**。`cp` で失敗させない。audit は `decision=skip`（または `missing`）と `--note` に欠落を残す。
+      - `exists=true` かつ policy が copy（`auto_copy`、または確認で今回 copy）のときだけ取り込む。
+   6. copy する場合:
+      - 親ディレクトリを先に作成する。
+      - ソースが **ファイル**なら `cp`、**ディレクトリ**なら `cp -a` で `work/<branch>/<path>` → リポジトリ root の `<path>` へ写す（素の `cp` だけでディレクトリを扱わない）。
+   7. 毎回 `./bin/audit append --branch <branch> --path <path> --category <category> --decision <copy|skip|missing|...> [--copied] [--note ...]` を実行する。
 
 ## Step 5 — 再起動
 

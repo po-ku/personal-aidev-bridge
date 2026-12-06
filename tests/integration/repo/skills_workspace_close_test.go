@@ -38,11 +38,17 @@ func TestSkillsWorkspaceCloseManifest(t *testing.T) {
 		"tt close",
 		"確認",
 		"cp",
+		"exists",
+		"cp -a",
 	}
 	for _, want := range required {
 		if !strings.Contains(body, want) {
 			t.Errorf("body: missing required text %q", want)
 		}
+	}
+
+	if !strings.Contains(body, "exists=false") {
+		t.Error(`body: must mention exists=false before copy`)
 	}
 
 	if strings.Contains(strings.ToLower(body), "tt workspace-close") {
