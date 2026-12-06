@@ -92,27 +92,43 @@
 
 - **REQ-U1: workspace-close が最初の利用側**
   - 仕様 000 の取り込み判定は、`bin/policy lookup|upsert` と `bin/audit append` を呼ぶ。
-  - 初回候補カテゴリ例（利用側の分類。知識本体はカテゴリ文字列を制約しすぎない）:
+  - 初回候補カテゴリ例（スキャンヘルパ／利用側の分類。知識本体はカテゴリ文字列を制約しすぎない）:
     - `vapid_env` / `tmp/vapid.env`
     - `push_subscriptions` / `settings/push_subscriptions.yaml`
     - `workspaces_yaml` / `settings/workspaces.yaml`（無編集コピー禁止 → 通常 `skip`）
     - `backlog_data` / `shared/kdb/backlog/data/**`
     - その他 → 適切な category、無ければ ask
-  - シードポリシー（既知 category の初期 `action`）は本仕様の任意要件。
+
+- **REQ-O1: 初回シード（Must）**
+  - `shared/kdb/policy/corpus` に既知 category の初期 policy をシードする。
+  - 初期 `action`（確定）:
+
+    | category | path_glob | action |
+    | --- | --- | --- |
+    | `vapid_env` | `tmp/vapid.env` | `ask` |
+    | `push_subscriptions` | `settings/push_subscriptions.yaml` | `ask` |
+    | `workspaces_yaml` | `settings/workspaces.yaml` | `skip` |
+    | `backlog_data` | `shared/kdb/backlog/data/**` | `skip` |
+
+- **REQ-O2: 候補スキャンヘルパ（Must・薄い独立ヘルパ）**
+  - worktree 上の取り込み候補を列挙する **独立の薄いヘルパ**を置く（案: `scripts/utils/scan_local_assets.sh`）。
+  - 入力: `--worktree <dir>`（必須）。
+  - 出力: stdout の JSON 一つ。例: `{"ok":true,"candidates":[{"path":"tmp/vapid.env","category":"vapid_env","exists":true},...]}`。
+  - やること: 既知 path_glob の存在確認、必要なら `git status --porcelain -uall` の未追跡・ignored から候補追加、パスを category に分類。
+  - **やらないこと**: `cp`、policy/audit の読み書き、ユーザー対話、再起動、`tt close`。
+  - **置き場**: `bin/policy` / `bin/audit` には付けない（知識 CLI と混在させない）。スキル（workspace-close）がこのヘルパを呼ぶ。
 
 ### 2.2 任意要件 (Nice to Have)
 
-- **REQ-O1: 初回シード**
-  - push 関連等の既知 category を corpus にシードしてよい（例: vapid/push=`ask`、workspaces/backlog_data=`skip`）。
-- **REQ-O2: 候補スキャンヘルパ**
-  - worktree 上の候補パス列挙は利用側にあっても、知識 CLI の読み取り専用ヘルパとして置いてもよい。ただし **コピーはしない**。
+- なし（旧 REQ-O1 / O2 は Must に昇格して確定）。
 
 ### 2.3 制約・対象外
 
 - 蒸留（distill）で audit から policy を自動生成する本実装は対象外 — `backlog:7ea47bfe-8198-4c76-98c0-72f33d641931`
 - corpus への audit pack・保持期間・検索 UX の厚い実装は対象外（同上）
-- workspace-close の手順本体（マージ確認・pull・restart・`tt close`）は仕様 000 の範囲（本仕様は知識側のみ）
+- workspace-close の手順本体（マージ確認・pull・restart・`tt close`）は仕様 000 の範囲（本仕様は知識側＋スキャンヘルパ。オーケストレーション本体は 000）
 - pr-prepare は本仕様の対象外（仕様 000 / 計画 000 で扱い済み）
+- スキャンヘルパを `bin/policy` / `bin/audit` のサブコマンドにすることは対象外（独立ヘルパに確定）
 
 ---
 
@@ -121,7 +137,7 @@
 ```mermaid
 flowchart LR
   subgraph skill [利用側スキル例: workspace-close]
-    S1[候補発見] --> S2["bin/policy lookup"]
+    S0["scan_local_assets.sh"] --> S2["bin/policy lookup"]
     S2 --> S3{ask?}
     S3 -->|yes| S4["ユーザ確認と bin/policy upsert"]
     S3 -->|auto/skip| S5[実施 or スキップ]
@@ -143,8 +159,9 @@ flowchart LR
 
 | 要素 | 役割 |
 | --- | --- |
-| `shared/kdb/policy/` + `bin/policy` | 次回ルールの永続化・照会 |
+| `shared/kdb/policy/` + `bin/policy` | 次回ルールの永続化・照会。corpus に初回シード |
 | `shared/kdb/audit/` + `bin/audit` | 実施事実の追記・一覧 |
+| `scripts/utils/scan_local_assets.sh` | 候補パス列挙のみ（独立ヘルパ。コピーしない） |
 | タイミングスキル | いつ呼ぶか。最初は仕様 000 の `workspace-close`。必要なら短い capability を足してもよい |
 | 利用側オーケストレーション | 仕様 000 のスキル・スクリプト |
 
@@ -164,6 +181,8 @@ flowchart LR
 4. 最初の利用例は workspace-close（仕様 000）。知識自体はクローズ専用にしない。
 5. 正式 distill / pack / 検索は先送り — `backlog:7ea47bfe-8198-4c76-98c0-72f33d641931`。
 6. KDB id は `policy` / `audit`。CLI は `bin/policy` / `bin/audit` — `backlog:6456300a-1ba3-407c-bfe5-3a85ba14a5f1`。
+7. policy corpus に初回シードを入れる（vapid/push=`ask`、workspaces/backlog_data=`skip`）。
+8. 候補スキャンは独立ヘルパ `scripts/utils/scan_local_assets.sh`（知識 CLI には付けない）。
 
 ### 3.4 旧計画との関係
 
@@ -182,13 +201,20 @@ flowchart LR
 5. 不正 `action` → 非 0（usage または business）と `ok:false`。
 6. いずれの知識 CLI を呼んでも worktree ファイルがコピーされない（副作用なし）。
 7. `shared/kdb/policy` と `shared/kdb/audit` のデータが互いに混ざらないこと。
+8. 新鮮な data が空のとき、policy corpus シードが展開され `vapid_env` 等が lookup できること。
 
-### 4.2 利用例: workspace-close（仕様 000 との結合イメージ）
+### 4.2 スキャンヘルパ
 
-1. クローズ手順中、候補 category を `bin/policy lookup`。`ask` または未登録ならユーザー確認のうえ upsert。
-2. 実施有無を `bin/audit append`。
-3. 次回同じ category が `auto_copy` なら確認を飛ばし、audit だけ残る。
-4. `workspaces_yaml` は通常 skip（無編集コピーしない）。
+1. 一時 worktree に `tmp/vapid.env` を置き `scan_local_assets.sh --worktree <dir>` → candidates に `vapid_env` が含まれる。
+2. ヘルパ実行後、worktree 外へのコピーや policy/audit ファイル変更が無いこと。
+
+### 4.3 利用例: workspace-close（仕様 000 との結合イメージ）
+
+1. クローズ手順中、まず `scan_local_assets.sh` で候補を得る。
+2. 各 category を `bin/policy lookup`。`ask` または未登録ならユーザー確認のうえ upsert。
+3. 実施有無を `bin/audit append`。
+4. 次回同じ category が `auto_copy` なら確認を飛ばし、audit だけ残る。
+5. `workspaces_yaml` は通常 skip（無編集コピーしない）。
 
 ---
 
@@ -200,7 +226,9 @@ flowchart LR
 | REQ-K2 | テストで CLI 実行後に一時 worktree ファイルが増減しないこと。スキル静的検査で「CLI が cp/tt close しない」旨 |
 | REQ-P1 / A1 | ラウンドトリップ（upsert→lookup、append→list）でフィールド一致 |
 | REQ-S1 / S2 | 各 `--root` 一時ディレクトリ、help が空ストアで読めること。2 KDB が隔離されていること |
-| REQ-U1 | 仕様 000 側スキルが両 CLI を呼ぶ静的検査（実装計画で具体化）。結合の破壊的 close は CI 必須にしない |
+| REQ-U1 | 仕様 000 側スキルが両 CLI とスキャンヘルパを呼ぶ静的検査（実装計画で具体化）。結合の破壊的 close は CI 必須にしない |
+| REQ-O1 | corpus シードの展開後 lookup で初期 action が期待どおり |
+| REQ-O2 | `scan_local_assets` の repo 統合（候補 JSON・副作用なし） |
 
 ### ビルド・全体検証
 
@@ -208,7 +236,7 @@ flowchart LR
    `scripts/process/build.sh`
 
 2. 知識 CLI / スクリプト系（実装配置に合わせる）:
-   `scripts/process/integration_test.sh --categories "repo" --specify "Policy|Audit|WorkspaceClose"`
+   `scripts/process/integration_test.sh --categories "repo" --specify "Policy|Audit|ScanLocalAssets|WorkspaceClose"`
 
 3. agentd / web 本体を変更しない場合、それらのカテゴリ追加実行は必須としない。
 
@@ -225,5 +253,7 @@ flowchart LR
 | 実行 | 知識 CLI に pull/cp/restart/tt close を含めない |
 | policy 主キー | category（path_glob は付随） |
 | 利用例 | workspace-close（仕様 000）が最初 |
+| 初回シード | 入れる（vapid/push=`ask`、workspaces/backlog_data=`skip`） |
+| 候補スキャン | 独立ヘルパ `scripts/utils/scan_local_assets.sh`（知識 CLI には付けない） |
 | distill / 正式 pack | 先送り `backlog:7ea47bfe-8198-4c76-98c0-72f33d641931` |
 | 命名の決着 | `backlog:6456300a-1ba3-407c-bfe5-3a85ba14a5f1` |

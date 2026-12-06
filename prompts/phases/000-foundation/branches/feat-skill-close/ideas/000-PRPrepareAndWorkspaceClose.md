@@ -96,8 +96,8 @@
 
 - **REQ-O1: pr-prepare から create-pull-request を capability 参照で薄く呼ぶ**
   - 手順全文の複製を避け、manifest の参照で既存 PR 作成手順に寄せる。
-- **REQ-O2: 初回シード**
-  - push 関連などの初期 policy シードは **仕様 001 の任意要件**に委譲する（本仕様では定義しない）。
+- **REQ-O2: 初回シード / スキャンヘルパ**
+  - 初期 policy シードと候補スキャンヘルパ（`scripts/utils/scan_local_assets.sh`）は **仕様 001 で Must 確定**。本スキルはそれらを呼ぶ。
 
 ### 2.3 制約・対象外
 
@@ -121,7 +121,7 @@ flowchart TB
   subgraph close [workspace-close]
     C1[root で実行 / ブランチ確認] --> C2[PR マージ確認]
     C2 --> C3[main pull]
-    C3 --> C4[資産スキャン]
+    C3 --> C4["scan_local_assets.sh"]
     C4 --> C5["bin/policy lookup"]
     C5 --> C6{ask?}
     C6 -->|yes| C7["ユーザ確認と bin/policy upsert"]
@@ -176,8 +176,8 @@ flowchart TB
 
 1. root で「WS クローズ」と依頼しブランチ未指定 → ユーザー確認を求める。
 2. 対象 PR が未マージ → 失敗終了し、`tt close` しない。
-3. マージ済みブランチを指定 → root で pull → WS をスキャン。
-4. 初回の `tmp/vapid.env` / `settings/push_subscriptions.yaml` → ユーザー確認。コピー可否と「次回自動可否」を聞き、**仕様 001 の policy** に記録。コピー有無を **仕様 001 の audit** に残す。
+3. マージ済みブランチを指定 → root で pull → `scan_local_assets.sh` で WS をスキャン。
+4. 初回の `tmp/vapid.env` / `settings/push_subscriptions.yaml` → ユーザー確認。コピー可否と「次回自動可否」を聞き、**`bin/policy`** に記録。コピー有無を **`bin/audit`** に残す。
 5. `settings/workspaces.yaml` は無編集コピーしない（確認または skip）。
 6. 取り込み後、再起動スクリプトで root の agentd / web が立ち上がる。
 7. `tt close <branch>` で worktree が消える。
