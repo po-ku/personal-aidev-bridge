@@ -1,0 +1,15 @@
+{
+  "kdb": "policy",
+  "format_version": 1,
+  "content_hash": "285ee8be1b43073f7d5152fdc79a8b19e7c15fd01c2c61f7316effed5b8e9924",
+  "generated_at": "2026-12-06T00:00:00Z",
+  "chunk_size": 100,
+  "chunks": [
+    {
+      "path": "policies/chunk-0000.json",
+      "kind": "policies",
+      "count": 4,
+      "sha256": "285ee8be1b43073f7d5152fdc79a8b19e7c15fd01c2c61f7316effed5b8e9924"
+    }
+  ]
+}

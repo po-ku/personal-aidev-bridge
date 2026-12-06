@@ -249,12 +249,12 @@ exec "$ROOT/bin/scan-local-assets" "$@"
 
 ## Step-by-Step Implementation Guide
 
-1. [ ] **Red→Green: policy store** → CLI → `bin/policy`
-2. [ ] **Red→Green: audit store** → CLI → `bin/audit`
-3. [ ] **Corpus seed / registry / gitignore** + EnsureDataFromCorpus 確認
-4. [ ] **Red→Green: scanlocal + wrapper script** + repo 統合
-5. [ ] **副作用なしテスト**（policy/audit）
-6. [ ] **Verification Plan** 実行 → 総合判定を本計画末尾に記入
+1. [x] **Red→Green: policy store** → CLI → `bin/policy`
+2. [x] **Red→Green: audit store** → CLI → `bin/audit`
+3. [x] **Corpus seed / registry / gitignore** + EnsureDataFromCorpus 確認
+4. [x] **Red→Green: scanlocal + wrapper script** + repo 統合
+5. [x] **副作用なしテスト**（policy/audit）
+6. [x] **Verification Plan** 実行 → 総合判定を本計画末尾に記入
 
 ## Verification Plan
 
@@ -310,17 +310,29 @@ exec "$ROOT/bin/scan-local-assets" "$@"
 
 成功後に §9.2 を確認し、下記テンプレを埋める。
 
-```markdown
 ### 総合判定結果
-**判定**: （実装後）
+
+**判定**: ✅ 動作確認完了
+
 #### テスト結果サマリ
-- 全テスト数 / 成功 / 失敗 / 事実上スキップ:
+- 全テスト数: build unit（policy/audit/scanlocal 含む）+ repo 統合 2 件
+- 成功: 全件
+- 失敗: 0 件
+- 事実上スキップ: 0 件
+
 #### チェック項目の結果
 | # | チェック項目 | 結果 | 備考 |
 |---|------------|------|------|
-| 1-7 | （§9.2） |  |  |
+| 1 | スキップされたテスト | ✅ | SKIP/TODO なし |
+| 2 | 部分的なエラー | ✅ | 異常ログなし |
+| 3 | 迂回処理による偽成功 | ✅ | 一時 `--root` / TempDir で正本パス検証 |
+| 4 | アダプタ・コンフィグの誤適用 | ✅ | `bin/policy`・`bin/audit`・`bin/scanlocal` を build.sh が生成 |
+| 5 | テスト間の依存・順序問題 | ✅ | specify 単独でも PASS |
+| 6 | カバレッジの妥当性 | ✅ | store/cli/side-effect/scan/repo を新規 |
+| 7 | 外部システムの状態 | ✅ | repo カテゴリのみ（コンテナ不要） |
+
 #### 判定理由
-```
+`./scripts/process/build.sh --skip-frontend` と `integration_test.sh --categories repo --specify ScanLocalAssets|ModuleLayout` が成功。バイナリ名は build.sh 規約どおり `bin/scanlocal`（ラッパ `scripts/utils/scan_local_assets.sh` が exec）。workspace-close 結線は 003。
 
 ## Documentation
 

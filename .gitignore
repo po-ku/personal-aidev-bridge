@@ -1,6 +1,9 @@
 work/*
 prompts/phases/*/branches/*/_runs/
 
+# Knowledge DB working caches (corpus remains tracked)
+shared/kdb/*/data/
+
 # Build outputs
 bin/
 tmp/

@@ -1,0 +1,34 @@
+[
+  {
+    "uuid": "471b9eb6-52d6-4cac-8a2d-414e73b65f4d",
+    "category": "vapid_env",
+    "path_glob": "tmp/vapid.env",
+    "action": "ask",
+    "reason": "VAPID keys; regenerating forces device re-subscribe",
+    "updated_at": "2026-12-06T00:00:00Z"
+  },
+  {
+    "uuid": "f6c1b71c-af05-48e8-a03b-54eff25b0095",
+    "category": "push_subscriptions",
+    "path_glob": "settings/push_subscriptions.yaml",
+    "action": "ask",
+    "reason": "Device push subscriptions are gitignored local state",
+    "updated_at": "2026-12-06T00:00:00Z"
+  },
+  {
+    "uuid": "f1933b9d-912e-4936-b2fc-815da3f8c4c2",
+    "category": "workspaces_yaml",
+    "path_glob": "settings/workspaces.yaml",
+    "action": "skip",
+    "reason": "Contains worktree-absolute paths; never raw-copy",
+    "updated_at": "2026-12-06T00:00:00Z"
+  },
+  {
+    "uuid": "93cf2113-1303-4334-9837-c17d916a1767",
+    "category": "backlog_data",
+    "path_glob": "shared/kdb/backlog/data/**",
+    "action": "skip",
+    "reason": "Working cache; corpus is the shared source of truth",
+    "updated_at": "2026-12-06T00:00:00Z"
+  }
+]
