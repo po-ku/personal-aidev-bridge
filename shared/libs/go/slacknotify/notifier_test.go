@@ -172,3 +172,40 @@ func TestNotifier_EmptySessionID(t *testing.T) {
 		t.Fatalf("must not post when session empty, got %d", len(*posts))
 	}
 }
+
+func TestNotifier_ChannelChangeCreatesNewThread(t *testing.T) {
+	apiURL, posts, closeFn := mockSlack(t)
+	defer closeFn()
+	path := filepath.Join(t.TempDir(), "threads.yaml")
+	n1 := newTestNotifier(t, apiURL, "tok", "C-OLD", path)
+	ev := notify.Event{Kind: notify.EventTurnCompleted, SessionID: "S1", WorkDir: "/ws"}
+	if err := n1.Notify(context.Background(), ev); err != nil {
+		t.Fatalf("first Notify: %v", err)
+	}
+	if len(*posts) != 2 {
+		t.Fatalf("posts after first = %d, want 2", len(*posts))
+	}
+	*posts = (*posts)[:0]
+
+	n2 := newTestNotifier(t, apiURL, "tok", "C-NEW", path)
+	if err := n2.Notify(context.Background(), ev); err != nil {
+		t.Fatalf("Notify after channel change: %v", err)
+	}
+	if len(*posts) != 2 {
+		t.Fatalf("posts after channel change = %d, want 2 (new parent+reply)", len(*posts))
+	}
+	parent, reply := (*posts)[0].Body, (*posts)[1].Body
+	if parent["channel"] != "C-NEW" {
+		t.Fatalf("parent channel = %#v, want C-NEW", parent["channel"])
+	}
+	if _, ok := parent["thread_ts"]; ok {
+		t.Fatalf("new parent must not have thread_ts: %#v", parent)
+	}
+	if reply["channel"] != "C-NEW" || reply["thread_ts"] != "3.000" {
+		t.Fatalf("reply = %#v", reply)
+	}
+	rec, ok, err := n2.Store.Get("/ws", "S1")
+	if err != nil || !ok || rec.Channel != "C-NEW" || rec.ThreadTS != "3.000" {
+		t.Fatalf("store after change: %+v ok=%v err=%v", rec, ok, err)
+	}
+}

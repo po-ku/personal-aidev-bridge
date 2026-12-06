@@ -44,7 +44,7 @@ func (n *Notifier) Notify(ctx context.Context, ev notify.Event) error {
 func (n *Notifier) ensureThread(ctx context.Context, ev notify.Event) (string, error) {
 	if rec, ok, err := n.Store.Get(ev.WorkDir, ev.SessionID); err != nil {
 		return "", err
-	} else if ok && rec.ThreadTS != "" {
+	} else if ok && usableThread(rec, n.Channel) {
 		return rec.ThreadTS, nil
 	}
 
@@ -53,7 +53,7 @@ func (n *Notifier) ensureThread(ctx context.Context, ev notify.Event) (string, e
 
 	if rec, ok, err := n.Store.Get(ev.WorkDir, ev.SessionID); err != nil {
 		return "", err
-	} else if ok && rec.ThreadTS != "" {
+	} else if ok && usableThread(rec, n.Channel) {
 		return rec.ThreadTS, nil
 	}
 
@@ -71,6 +71,13 @@ func (n *Notifier) ensureThread(ctx context.Context, ev notify.Event) (string, e
 		return "", err
 	}
 	return ts, nil
+}
+
+// usableThread is true when a stored mapping can be reused for the configured channel.
+// A channel mismatch means slack_channel_id changed; posting with the old thread_ts
+// would target the wrong channel and fail.
+func usableThread(rec ThreadRecord, channel string) bool {
+	return rec.ThreadTS != "" && rec.Channel == channel
 }
 
 func parentText(ev notify.Event) string {
