@@ -3,7 +3,7 @@
 > **前提**: [003-PWAAndWebPushNotifications.md](../../feat-core/ideas/003-PWAAndWebPushNotifications.md)（`shared/libs/go/notify` とターン完了トリガ）、[000-ModuleAndDirectoryArchitecture.md](../../feat-core/ideas/000-ModuleAndDirectoryArchitecture.md)（REQ-O1 / `features/slack` 枠）  
 > **仮の決定**: outbound 配置 — `backlog:a1e0ec85-bd84-4104-b8ef-64c025dcce87`  
 > **先送り**: Slack inbound — `backlog:35beae9e-c00b-4e9d-94b6-8084ed98b944`  
-> **確認事項**: 投稿先チャネルとトークン運用 — `backlog:613c3187-d491-4ea1-95cf-c70c6d035167`
+> **決着**: 投稿先は全セッション共通の単一チャネル — `backlog:613c3187-d491-4ea1-95cf-c70c6d035167`
 
 ## 1. 背景 (Background)
 
@@ -33,9 +33,10 @@ Slack では **セッション単位でスレッドを立て、ターン（tern 
   - Bot User OAuth Token（例: `xoxb-...`）を **環境変数**から読み、ログやエラー文にトークンを出力しないこと。
   - トークン未設定時は Slack 通知を無効化し、プロセスはグレースフルに起動できること（Web Push のみ等、他チャネルは影響しない）。
 
-- **REQ-S4: 設定**
-  - 投稿先チャネル ID とトークン環境変数名を設定ファイル（仮: `settings/slack.yaml`、または `settings/web.yaml` の slack セクション）で指定できること。
-  - 既定の仮置き: チャネルは単一固定、トークン env 名は `PAB_SLACK_BOT_TOKEN`（確認事項 `backlog:613c3187-d491-4ea1-95cf-c70c6d035167`）。
+- **REQ-S4: 設定（全セッション共通の単一チャネル）**
+  - 投稿先は **全セッション共通の単一チャネル**とする（work_dir / セッションごとのチャネル切替はしない）。`backlog:613c3187-d491-4ea1-95cf-c70c6d035167`
+  - チャネル ID とトークン環境変数名を設定ファイル（仮: `settings/slack.yaml`、または `settings/web.yaml` の slack セクション）で指定できること。
+  - トークン env 名の既定は `PAB_SLACK_BOT_TOKEN`。
 
 - **REQ-S5: スレッド ID の永続化**
   - `(work_dir, session_id) → thread_ts`（および投稿先 `channel`）をローカルファイルへ永続化し、プロセス再起動後も同じスレッドへ続きを書けこと。
@@ -99,6 +100,7 @@ sequenceDiagram
 
 3. **`features/web` 配線**
    - 起動時に VAPID 有効なら WebPush、Slack トークン有効なら SlackNotifier を FanOut に載せる。
+   - 投稿先 `channel_id` はプロセス全体で 1 つ（全セッション共通）。
    - 設定キー例（仮）:
      - `slack_config_path` または web.yaml 内 `slack:`
      - `bot_token_env`, `channel_id`, `threads_path`
