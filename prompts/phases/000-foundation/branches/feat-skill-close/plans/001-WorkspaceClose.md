@@ -1,8 +1,8 @@
 # 001-WorkspaceClose
 
-> **状態**: **仕様変更により要改訂（未実装のまま保留）**。判断・audit はクローズ専用 `ws-close` ではなく [001-AuditAndPolicyKnowledge](../ideas/001-AuditAndPolicyKnowledge.md) に切り出した。本計画は新仕様承認後に書き直すか置き換える。  
-> **Source Specification**: [000-PRPrepareAndWorkspaceClose.md](../ideas/000-PRPrepareAndWorkspaceClose.md)（知識詳細は idea 001）  
-> **本計画の範囲（旧）**: **`workspace-close` + `ws-close` 知識DB MVP + マージ確認 / 再起動スクリプト**。`pr-prepare` は [000-PRPrepare.md](000-PRPrepare.md) で実装済みのため本計画の対象外。
+> **状態**: **置き換え済み（実装しない）** → [003-WorkspaceClose.md](003-WorkspaceClose.md)。知識層は [002-AuditAndPolicyKnowledge.md](002-AuditAndPolicyKnowledge.md)。  
+> **Source Specification**: [000-PRPrepareAndWorkspaceClose.md](../ideas/000-PRPrepareAndWorkspaceClose.md)／ [001-AuditAndPolicyKnowledge.md](../ideas/001-AuditAndPolicyKnowledge.md)  
+> **本計画の範囲（旧・無効）**: クローズ専用 `ws-close` 前提。採用しない。
 
 ## Goal Description
 
