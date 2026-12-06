@@ -32,8 +32,34 @@ auth_token_env: "PAB_WEB_TOKEN"
 		cfg.PushSubscriptionsPath != "settings/push_subscriptions.yaml" ||
 		cfg.VAPIDPublicKeyEnv != "PAB_VAPID_PUBLIC_KEY" ||
 		cfg.VAPIDPrivateKeyEnv != "PAB_VAPID_PRIVATE_KEY" ||
-		cfg.VAPIDSubject != "pab-web-push@example.com" {
+		cfg.VAPIDSubject != "pab-web-push@example.com" ||
+		cfg.SlackBotTokenEnv != "PAB_SLACK_BOT_TOKEN" ||
+		cfg.SlackThreadsPath != "settings/slack_threads.yaml" ||
+		cfg.SlackChannelID != "" ||
+		cfg.SlackAPIURL != "" {
 		t.Fatalf("unexpected config: %+v", cfg)
+	}
+}
+
+func TestLoad_SlackOverrides(t *testing.T) {
+	p := writeTempConfig(t, `
+listen_addr: "127.0.0.1:8080"
+agentd_url: "http://127.0.0.1:8787"
+auth_token_env: "PAB_WEB_TOKEN"
+slack_bot_token_env: "CUSTOM_SLACK_TOKEN"
+slack_channel_id: "C999"
+slack_threads_path: "tmp/threads.yaml"
+slack_api_url: "http://127.0.0.1:9/chat.postMessage"
+`)
+	cfg, err := Load(p)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.SlackBotTokenEnv != "CUSTOM_SLACK_TOKEN" ||
+		cfg.SlackChannelID != "C999" ||
+		cfg.SlackThreadsPath != "tmp/threads.yaml" ||
+		cfg.SlackAPIURL != "http://127.0.0.1:9/chat.postMessage" {
+		t.Fatalf("slack overrides: %+v", cfg)
 	}
 }
 

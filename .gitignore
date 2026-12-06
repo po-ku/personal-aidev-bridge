@@ -1,12 +1,17 @@
 work/*
 prompts/phases/*/branches/*/_runs/
 
+# Knowledge DB working caches (corpus remains tracked)
+shared/kdb/*/data/
+
 # Build outputs
 bin/
 tmp/
 
 # Runtime Web Push subscriptions (device endpoints; not source of truth for docs)
 settings/push_subscriptions.yaml
+# Runtime Slack session→thread map (not source of truth for docs)
+settings/slack_threads.yaml
 
 # Web SPA build output and dependencies (keep the placeholder .gitkeep)
 features/web/web/dist/*

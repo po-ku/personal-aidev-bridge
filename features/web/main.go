@@ -20,6 +20,7 @@ import (
 	"github.com/po-ku/personal-aidev-bridge/features/web/internal/skills"
 	"github.com/po-ku/personal-aidev-bridge/features/web/internal/workspaces"
 	"github.com/po-ku/personal-aidev-bridge/shared/libs/go/notify"
+	"github.com/po-ku/personal-aidev-bridge/shared/libs/go/slacknotify"
 )
 
 func main() {
@@ -52,12 +53,39 @@ func main() {
 	vapidPriv := strings.TrimSpace(os.Getenv(cfg.VAPIDPrivateKeyEnv))
 	pushEnabled := vapidPub != "" && vapidPriv != ""
 
-	var notifier notify.Notifier = notify.NopNotifier{}
+	var parts notify.FanOut
 	if pushEnabled {
-		notifier = push.NewWebPushNotifier(pushStore, vapidPub, vapidPriv, cfg.VAPIDSubject)
+		parts = append(parts, push.NewWebPushNotifier(pushStore, vapidPub, vapidPriv, cfg.VAPIDSubject))
 		log.Printf("web push enabled")
 	} else {
 		log.Printf("web push disabled (VAPID keys not set)")
+	}
+
+	slackToken := strings.TrimSpace(os.Getenv(cfg.SlackBotTokenEnv))
+	slackChannel := strings.TrimSpace(cfg.SlackChannelID)
+	slackEnabled := slackToken != "" && slackChannel != ""
+	if slackEnabled {
+		parts = append(parts, &slacknotify.Notifier{
+			Client: &slacknotify.Client{
+				Token:  slackToken,
+				APIURL: strings.TrimSpace(cfg.SlackAPIURL),
+			},
+			Store:   slacknotify.NewStore(cfg.SlackThreadsPath),
+			Channel: slackChannel,
+		})
+		log.Printf("slack notify enabled (channel=%s)", slackChannel)
+	} else {
+		log.Printf("slack notify disabled (token or channel_id not set)")
+	}
+
+	var notifier notify.Notifier = notify.NopNotifier{}
+	switch len(parts) {
+	case 0:
+		// keep NopNotifier
+	case 1:
+		notifier = parts[0]
+	default:
+		notifier = parts
 	}
 
 	wsHandler := workspaces.NewHandler(workspaces.NewStore(cfg.WorkspacesPath))

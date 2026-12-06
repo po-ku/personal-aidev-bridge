@@ -1,0 +1,18 @@
+version: 1
+kdbs:
+  - id: policy
+    module_path: shared/kdb/policy
+    corpus_path: shared/kdb/policy/corpus
+    status_cmd: "./bin/policy status"
+    distill_cmd: "./bin/policy distill"
+    dump_cmd: "./bin/policy dump"
+    merge_cmd: "./bin/policy merge"
+    pack_cmd: "./bin/policy pack"
+  - id: audit
+    module_path: shared/kdb/audit
+    corpus_path: shared/kdb/audit/corpus
+    status_cmd: "./bin/audit status"
+    distill_cmd: "./bin/audit distill"
+    dump_cmd: "./bin/audit dump"
+    merge_cmd: "./bin/audit merge"
+    pack_cmd: "./bin/audit pack"
