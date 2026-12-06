@@ -2,6 +2,22 @@
 
 ローカルの AI コーディング CLI（Cursor CLI など）と、モバイル Web UI・Slack・Web Push 通知をつなぐ軽量ブリッジです。
 
+## Slack 通知（セッションスレッド）
+
+ターン完了／失敗を **全セッション共通の単一チャネル**へ投稿します。セッションごとに親メッセージ（スレッド）を立て、ターンごとに同じスレッドへコメントします。
+
+1. Slack App に Bot Token（`xoxb-...`）を発行し、少なくとも `chat:write` を付与する。対象チャネルへ Bot を招待する。
+2. 環境変数 `PAB_SLACK_BOT_TOKEN` にトークンを載せる（git に入れない）。
+3. `settings/web.yaml` でチャネルを指定する:
+
+   - `slack_bot_token_env: PAB_SLACK_BOT_TOKEN`
+   - `slack_channel_id: "C0123456789"`（空のままだと Slack 通知は無効）
+   - `slack_threads_path: settings/slack_threads.yaml`（セッション→`thread_ts` のマップ。gitignore）
+
+4. `bin/web` 起動ログに `slack notify enabled (channel=...)` が出れば有効。トークンまたは `channel_id` が無いときは `slack notify disabled` で起動を継続する（Web Push には影響しない）。
+
+仕様: [003-SlackSessionThreadNotify.md](prompts/phases/000-foundation/branches/feat-skill-close/ideas/003-SlackSessionThreadNotify.md)
+
 ## Web Push 通知（デバイス向け）
 
 ターン完了／失敗を端末の通知として受け取るには、**サーバ側で VAPID を有効にし、デバイスからは HTTPS（secure context）で開く**必要があります。平文の `http://100.x.x.x:8080` だけでは Service Worker / Push 購読は動きません。

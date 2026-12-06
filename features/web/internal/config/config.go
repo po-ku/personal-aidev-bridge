@@ -21,6 +21,10 @@ type Config struct {
 	VAPIDPublicKeyEnv     string `yaml:"vapid_public_key_env"`
 	VAPIDPrivateKeyEnv    string `yaml:"vapid_private_key_env"`
 	VAPIDSubject          string `yaml:"vapid_subject"`
+	SlackBotTokenEnv      string `yaml:"slack_bot_token_env"`
+	SlackChannelID        string `yaml:"slack_channel_id"`
+	SlackThreadsPath      string `yaml:"slack_threads_path"`
+	SlackAPIURL           string `yaml:"slack_api_url"` // empty = production Slack API; tests may override
 }
 
 // Load reads and validates the YAML file at path.
@@ -50,6 +54,12 @@ func Load(path string) (Config, error) {
 	}
 	if strings.TrimSpace(cfg.VAPIDSubject) == "" {
 		cfg.VAPIDSubject = "pab-web-push@example.com"
+	}
+	if strings.TrimSpace(cfg.SlackBotTokenEnv) == "" {
+		cfg.SlackBotTokenEnv = "PAB_SLACK_BOT_TOKEN"
+	}
+	if strings.TrimSpace(cfg.SlackThreadsPath) == "" {
+		cfg.SlackThreadsPath = "settings/slack_threads.yaml"
 	}
 	if err := validate(cfg); err != nil {
 		return Config{}, err

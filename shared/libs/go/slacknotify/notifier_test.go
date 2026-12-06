@@ -1,0 +1,174 @@
+package slacknotify
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/po-ku/personal-aidev-bridge/shared/libs/go/notify"
+)
+
+type capturedPost struct {
+	Body map[string]any
+}
+
+func mockSlack(t *testing.T) (apiURL string, posts *[]capturedPost, closeFn func()) {
+	t.Helper()
+	var mu sync.Mutex
+	var list []capturedPost
+	var n int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		mu.Lock()
+		list = append(list, capturedPost{Body: body})
+		n++
+		ts := fmt.Sprintf("%d.000", n)
+		mu.Unlock()
+		_, _ = fmt.Fprintf(w, `{"ok":true,"ts":%q}`, ts)
+	}))
+	return srv.URL, &list, srv.Close
+}
+
+func newTestNotifier(t *testing.T, apiURL, token, channel, storePath string) *Notifier {
+	t.Helper()
+	return &Notifier{
+		Client:  &Client{Token: token, APIURL: apiURL, HTTPClient: http.DefaultClient},
+		Store:   NewStore(storePath),
+		Channel: channel,
+	}
+}
+
+func TestNotifier_FirstTurnCreatesThreadThenReply(t *testing.T) {
+	apiURL, posts, closeFn := mockSlack(t)
+	defer closeFn()
+	path := filepath.Join(t.TempDir(), "threads.yaml")
+	n := newTestNotifier(t, apiURL, "tok", "C1", path)
+
+	ev := notify.Event{
+		Kind:       notify.EventTurnCompleted,
+		SessionID:  "S1",
+		WorkDir:    "/ws-a",
+		Summary:    "done",
+		OccurredAt: time.Now().UTC(),
+	}
+	if err := n.Notify(context.Background(), ev); err != nil {
+		t.Fatalf("Notify: %v", err)
+	}
+	if len(*posts) != 2 {
+		t.Fatalf("posts = %d, want 2", len(*posts))
+	}
+	parent, reply := (*posts)[0].Body, (*posts)[1].Body
+	if _, ok := parent["thread_ts"]; ok {
+		t.Fatalf("parent has thread_ts: %#v", parent)
+	}
+	parentText, _ := parent["text"].(string)
+	for _, needle := range []string{"S1", "/ws-a", "work_dir=", "session="} {
+		if !strings.Contains(parentText, needle) {
+			t.Fatalf("parent text missing %q: %q", needle, parentText)
+		}
+	}
+	if reply["thread_ts"] != "1.000" {
+		t.Fatalf("reply thread_ts = %#v", reply["thread_ts"])
+	}
+	replyText, _ := reply["text"].(string)
+	if !strings.Contains(replyText, "Turn completed") {
+		t.Fatalf("reply text = %q", replyText)
+	}
+	rec, ok, err := n.Store.Get("/ws-a", "S1")
+	if err != nil || !ok || rec.ThreadTS != "1.000" {
+		t.Fatalf("store: %+v ok=%v err=%v", rec, ok, err)
+	}
+}
+
+func TestNotifier_SecondTurnReusesThread(t *testing.T) {
+	apiURL, posts, closeFn := mockSlack(t)
+	defer closeFn()
+	path := filepath.Join(t.TempDir(), "threads.yaml")
+	n := newTestNotifier(t, apiURL, "tok", "C1", path)
+	ev := notify.Event{Kind: notify.EventTurnCompleted, SessionID: "S1", WorkDir: "/ws"}
+	_ = n.Notify(context.Background(), ev)
+	*posts = (*posts)[:0]
+	if err := n.Notify(context.Background(), ev); err != nil {
+		t.Fatalf("second Notify: %v", err)
+	}
+	if len(*posts) != 1 {
+		t.Fatalf("posts = %d, want 1", len(*posts))
+	}
+	if (*posts)[0].Body["thread_ts"] != "1.000" {
+		t.Fatalf("expected reuse of 1.000, got %#v", (*posts)[0].Body)
+	}
+}
+
+func TestNotifier_ReloadContinuesThread(t *testing.T) {
+	apiURL, posts, closeFn := mockSlack(t)
+	defer closeFn()
+	path := filepath.Join(t.TempDir(), "threads.yaml")
+	n1 := newTestNotifier(t, apiURL, "tok", "C1", path)
+	ev := notify.Event{Kind: notify.EventTurnCompleted, SessionID: "S1", WorkDir: "/ws"}
+	_ = n1.Notify(context.Background(), ev)
+	*posts = (*posts)[:0]
+
+	n2 := newTestNotifier(t, apiURL, "tok", "C1", path)
+	if err := n2.Notify(context.Background(), ev); err != nil {
+		t.Fatalf("reload Notify: %v", err)
+	}
+	if len(*posts) != 1 {
+		t.Fatalf("posts = %d, want 1", len(*posts))
+	}
+	if _, ok := (*posts)[0].Body["thread_ts"]; !ok {
+		t.Fatal("expected reply with thread_ts")
+	}
+}
+
+func TestNotifier_TurnFailedVisible(t *testing.T) {
+	apiURL, posts, closeFn := mockSlack(t)
+	defer closeFn()
+	n := newTestNotifier(t, apiURL, "tok", "C1", filepath.Join(t.TempDir(), "t.yaml"))
+	ev := notify.Event{Kind: notify.EventTurnFailed, SessionID: "S1", WorkDir: "/ws", Summary: "boom"}
+	if err := n.Notify(context.Background(), ev); err != nil {
+		t.Fatalf("Notify: %v", err)
+	}
+	replyText, _ := (*posts)[1].Body["text"].(string)
+	if !strings.Contains(replyText, "Turn failed") {
+		t.Fatalf("reply = %q", replyText)
+	}
+}
+
+func TestNotifier_ErrorOmitsToken(t *testing.T) {
+	const token = "super-secret-token"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"ok":false,"error":"invalid_auth"}`))
+	}))
+	defer srv.Close()
+	n := newTestNotifier(t, srv.URL, token, "C1", filepath.Join(t.TempDir(), "t.yaml"))
+	err := n.Notify(context.Background(), notify.Event{Kind: notify.EventTurnCompleted, SessionID: "S1", WorkDir: "/ws"})
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if strings.Contains(err.Error(), token) {
+		t.Fatalf("leaked token: %v", err)
+	}
+}
+
+func TestNotifier_EmptySessionID(t *testing.T) {
+	apiURL, posts, closeFn := mockSlack(t)
+	defer closeFn()
+	n := newTestNotifier(t, apiURL, "tok", "C1", filepath.Join(t.TempDir(), "t.yaml"))
+	err := n.Notify(context.Background(), notify.Event{Kind: notify.EventTurnCompleted, SessionID: "", WorkDir: "/ws"})
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if len(*posts) != 0 {
+		t.Fatalf("must not post when session empty, got %d", len(*posts))
+	}
+}
