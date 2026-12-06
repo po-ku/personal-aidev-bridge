@@ -72,6 +72,58 @@ func TestUpsertInvalidAction(t *testing.T) {
 	}
 }
 
+func TestStatusDistillPackRoundTrip(t *testing.T) {
+	root := t.TempDir()
+	chunkDir := filepath.Join(root, "corpus", "policies")
+	if err := os.MkdirAll(chunkDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	seed := `[{"uuid":"471b9eb6-52d6-4cac-8a2d-414e73b65f4d","category":"vapid_env","path_glob":"tmp/vapid.env","action":"ask","reason":"seed","updated_at":"2026-12-06T00:00:00Z"}]`
+	if err := os.WriteFile(filepath.Join(chunkDir, "chunk-0000.json"), []byte(seed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errBuf bytes.Buffer
+	code := Main([]string{
+		"upsert", "--category", "vapid_env", "--path-glob", "tmp/vapid.env",
+		"--action", "auto_copy", "--reason", "r", "--root", root,
+	}, &out, &errBuf)
+	if code != 0 {
+		t.Fatalf("upsert: %d %s", code, errBuf.String())
+	}
+	out.Reset()
+	errBuf.Reset()
+	code = Main([]string{"status", "--root", root}, &out, &errBuf)
+	if code != 0 {
+		t.Fatalf("status: %d %s", code, errBuf.String())
+	}
+	var st map[string]any
+	if err := json.Unmarshal(out.Bytes(), &st); err != nil {
+		t.Fatal(err)
+	}
+	if st["dirty"] != true {
+		t.Fatalf("want dirty: %s", out.String())
+	}
+	for _, cmd := range []string{"distill", "pack"} {
+		out.Reset()
+		errBuf.Reset()
+		code = Main([]string{cmd, "--root", root}, &out, &errBuf)
+		if code != 0 {
+			t.Fatalf("%s: %d %s", cmd, code, errBuf.String())
+		}
+	}
+	out.Reset()
+	code = Main([]string{"status", "--root", root}, &out, &errBuf)
+	if code != 0 {
+		t.Fatalf("status2: %d %s", code, errBuf.String())
+	}
+	if err := json.Unmarshal(out.Bytes(), &st); err != nil {
+		t.Fatal(err)
+	}
+	if st["dirty"] != false {
+		t.Fatalf("want clean: %s", out.String())
+	}
+}
+
 func TestNoSideEffectOnWorktree(t *testing.T) {
 	root := t.TempDir()
 	wt := t.TempDir()

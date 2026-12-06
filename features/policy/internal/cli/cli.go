@@ -29,7 +29,13 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return runUpsert(rest, stdout, stderr)
 	case "list":
 		return runList(rest, stdout, stderr)
-	case "status", "distill", "dump", "merge", "pack":
+	case "status":
+		return runStatus(rest, stdout, stderr)
+	case "distill":
+		return runDistill(rest, stdout, stderr)
+	case "pack":
+		return runPack(rest, stdout, stderr)
+	case "dump", "merge":
 		return writeJSON(stdout, map[string]any{"ok": true, "command": cmd, "stub": true})
 	default:
 		fmt.Fprintf(stderr, `{"ok":false,"error":"unknown command %q","help":"policy help"}`+"\n", cmd)
@@ -124,6 +130,67 @@ func runList(args []string, stdout, stderr io.Writer) int {
 		return fail(stderr, err, 1)
 	}
 	return writeJSON(stdout, map[string]any{"ok": true, "policies": list})
+}
+
+func runStatus(args []string, stdout, stderr io.Writer) int {
+	fs := newFlagSet("status")
+	root := fs.String("root", "", "")
+	if err := fs.Parse(args); err != nil {
+		fmt.Fprintf(stderr, `{"ok":false,"error":%q}`+"\n", err.Error())
+		return 2
+	}
+	s, err := openStore(*root)
+	if err != nil {
+		return fail(stderr, err, 1)
+	}
+	st, err := s.Status()
+	if err != nil {
+		return fail(stderr, err, 1)
+	}
+	return writeJSON(stdout, map[string]any{
+		"ok":    true,
+		"dirty": st.Dirty,
+		"data": map[string]any{
+			"dirty":       st.Dirty,
+			"corpus_hash": st.CorpusHash,
+			"data_hash":   st.DataHash,
+			"reasons":     st.Reasons,
+		},
+	})
+}
+
+func runDistill(args []string, stdout, stderr io.Writer) int {
+	fs := newFlagSet("distill")
+	root := fs.String("root", "", "")
+	if err := fs.Parse(args); err != nil {
+		fmt.Fprintf(stderr, `{"ok":false,"error":%q}`+"\n", err.Error())
+		return 2
+	}
+	s, err := openStore(*root)
+	if err != nil {
+		return fail(stderr, err, 1)
+	}
+	if err := s.Distill(); err != nil {
+		return fail(stderr, err, 1)
+	}
+	return writeJSON(stdout, map[string]any{"ok": true, "command": "distill"})
+}
+
+func runPack(args []string, stdout, stderr io.Writer) int {
+	fs := newFlagSet("pack")
+	root := fs.String("root", "", "")
+	if err := fs.Parse(args); err != nil {
+		fmt.Fprintf(stderr, `{"ok":false,"error":%q}`+"\n", err.Error())
+		return 2
+	}
+	s, err := openStore(*root)
+	if err != nil {
+		return fail(stderr, err, 1)
+	}
+	if err := s.Pack(); err != nil {
+		return fail(stderr, err, 1)
+	}
+	return writeJSON(stdout, map[string]any{"ok": true, "command": "pack"})
 }
 
 func openStore(root string) (*store.Store, error) {

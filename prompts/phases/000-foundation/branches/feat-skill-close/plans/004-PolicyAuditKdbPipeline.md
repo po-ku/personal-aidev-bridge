@@ -152,11 +152,11 @@ func (s *Store) Pack() error
 
 ## Step-by-Step Implementation Guide
 
-1. [ ] **Red→Green: policy Status/Distill/Pack**（`pipeline_test.go` → store → CLI）
-2. [ ] **Red→Green: audit Status/Distill/Pack**（同上）
-3. [ ] **repo 統合** `policy_audit_pipeline_test.go`（＋可能なら kdb-track）
-4. [ ] **副作用なし・既存 CLI 回帰**を確認
-5. [ ] **Verification Plan** 実行 → 総合判定を本計画末尾に記入
+1. [x] **Red→Green: policy Status/Distill/Pack**（`pipeline_test.go` → store → CLI）
+2. [x] **Red→Green: audit Status/Distill/Pack**（同上）
+3. [x] **repo 統合** `policy_audit_pipeline_test.go`（＋可能なら kdb-track）
+4. [x] **副作用なし・既存 CLI 回帰**を確認
+5. [x] **Verification Plan** 実行 → 総合判定を本計画末尾に記入
 
 ## Verification Plan
 
@@ -213,17 +213,29 @@ func (s *Store) Pack() error
 
 成功後に §9.2 を確認し、下記を埋める。
 
-```markdown
 ### 総合判定結果
-**判定**: （実装後）
+
+**判定**: ✅ 動作確認完了
+
 #### テスト結果サマリ
-- 全テスト数 / 成功 / 失敗 / 事実上スキップ:
+- 全テスト数: build unit（policy/audit pipeline・CLI 含む）+ repo 指定 5 件（PolicyAuditPipeline×2 / ScanLocalAssets / SkillsWorkspaceClose / ModuleLayout）
+- 成功: 上記すべて
+- 失敗: 0 件
+- 事実上スキップ: 0 件（`t.Skip` なし。`tt` 欠如時は Fail）
+
 #### チェック項目の結果
 | # | チェック項目 | 結果 | 備考 |
 |---|------------|------|------|
-| 1-7 | （§9.2） |  |  |
+| 1 | スキップされたテスト | ✅ | Skip なし。kdb-track 試験は tt 必須で Fail |
+| 2 | 部分的なエラー | ✅ | ビルド・統合ログに ERROR/panic なし |
+| 3 | 迂回処理による偽成功 | ✅ | status/distill/pack から stub 除去。manifest に placeholder 禁止アサート |
+| 4 | アダプタ・コンフィグの誤適用 | ✅ | `--root` 一時 FS と一時 registry で bin/policy・tt kdb-track を直接実行 |
+| 5 | テスト間の依存・順序問題 | ✅ | 一時 dir 隔離。pipeline 単体は Parallel |
+| 6 | カバレッジの妥当性 | ✅ | ST/DP/SY/NG を store→CLI→repo→kdb-track でカバー。O1/O2 は計画どおり先送り |
+| 7 | 外部システムの状態 | ✅ | ローカル FS + ビルド済み bin + tt。Docker/env 不要 |
+
 #### 判定理由
-```
+`./scripts/process/build.sh --skip-frontend` と Verification 指定の repo 統合がすべて成功。upsert/append → dirty → distill+pack → clean、manifest 実ハッシュ、`tt kdb-track status-all` の dirty 伝播を一時 root で確認済み。副作用なし回帰（ScanLocalAssets / SkillsWorkspaceClose / ModuleLayout）も通過。
 
 ## Documentation
 
