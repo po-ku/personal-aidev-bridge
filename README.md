@@ -2,7 +2,102 @@
 
 ローカルの AI コーディング CLI（Cursor CLI など）と、モバイル Web UI・Slack・Web Push 通知をつなぐ軽量ブリッジです。
 
+主要プロセス:
+
+- `bin/agentd` — arctic-tern 組み込み、Cursor Headless アダプタ登録。既定 listen は `127.0.0.1:8787`
+- `bin/web` — React SPA 配信、共有トークン認証、`agentd` への ReverseProxy。既定 listen は `127.0.0.1:8080`
+
+ホスト上で稼働し、登録済みワークスペース（絶対パス）を切り替えて対象プロジェクトを操作します。
+
+## セキュリティ前提
+
+本プロジェクトは **Tailscale（同一 tailnet）によるネットワーク隔離を前提に設計・開発**しました。
+
+- インターネットへの直接公開（ポート開放、Funnel、一般向けクラウド公開など）は **想定外** であり、公開すると **セキュリティ懸念** が大きいです。
+- Web の認証は **共有トークン** 程度の簡易ガードであり、**Tailscale の代わりにはならない**。
+- `agentd` は **loopback** 既定です。外からは `web` 経由のみ到達する想定です。
+- リモート／モバイルからの正規到達は同一 tailnet です（必要に応じて Tailscale Serve の HTTPS。詳細は後述の Web Push 節）。
+
+## 導入前提
+
+### 必須
+
+- **Go** `1.27.0` 以上（`go.mod` の `go` ディレクティブ）
+- **Node.js + npm** — フロントエンド（`features/web/web/`）のビルドと単体テスト用。ランタイムの `bin/web` / `bin/agentd` 起動には不要。参考: Node.js 24.x（開発ホスト確認値。`package.json` の `engines` は未 pin）
+- **Cursor Headless CLI（`agent`）** — PATH 上で実行可能であること（`agent --version`）
+- **Tailscale（必須）** — ホストとクライアント端末が同一 tailnet に参加すること。セキュリティ境界の前提であり、「あると便利」な任意ツールではありません
+
+### 任意
+
+- Slack Bot Token（`PAB_SLACK_BOT_TOKEN`）— Slack 通知を使う場合（後述）
+- VAPID 鍵 — Web Push を使う場合（後述）
+
+## ビルド
+
+リポジトリ root で:
+
+```bash
+./scripts/process/build.sh
+```
+
+成功すると `bin/agentd` と `bin/web` が生成されます。
+
+`--skip-frontend` は開発用の高速オプションです。**初回導入・本番相当ではフルビルド**（フラグなし）を使ってください。
+
+## 設定
+
+設定ファイルの役割:
+
+- `settings/agentd.yaml` — agentd / arctic-tern 設定
+- `settings/web.yaml` — `listen_addr` / `agentd_url` / `auth_token_env` / workspaces・push・slack パス
+- `settings/workspaces.yaml` — 登録ワークスペース一覧（`name` と絶対パス `path`）
+
+必須環境変数:
+
+- `PAB_WEB_TOKEN`（`settings/web.yaml` の `auth_token_env`）を設定してから `bin/web` を起動する。トークンは git に入れない。
+
+ローカル上書き:
+
+- `scripts/utils/restart_root_apps.sh` は `tmp/agentd.yaml` / `tmp/web.yaml` があればそれを優先し、無ければ `settings/` を使う
+- web 起動時は `tmp/vapid.env` / `tmp/web.env` があれば source する
+
+秘密・ランタイムデータ（トークン、VAPID 秘密鍵、`settings/push_subscriptions.yaml`、`settings/slack_threads.yaml` など）はコミットしないでください。
+
+## 起動
+
+推奨（root の agentd / web を止め直す）:
+
+```bash
+./scripts/utils/restart_root_apps.sh --dry-run   # 確認
+./scripts/utils/restart_root_apps.sh
+```
+
+手動起動する場合の順序は **agentd → web** です（既定 listen は agentd `127.0.0.1:8787`、web `127.0.0.1:8080`）。
+
+疎通確認:
+
+1. `curl -sS http://127.0.0.1:8080/healthz`
+2. ブラウザで Web UI を開き、共有トークンでログインする（リモートからは同一 tailnet 経由。Push 利用時は Serve HTTPS）
+
+PID / ログの既定場所:
+
+- `tmp/agentd.pid` / `tmp/web.pid`
+- `tmp/agentd.log` / `tmp/web.log`
+
+## ワークスペース
+
+次のいずれかで登録します。
+
+- `settings/workspaces.yaml` を事前編集する
+- ログイン後の Web UI から登録する
+
+`path` はホスト上の **既存ディレクトリの絶対パス** です（Git リモートからの自動 clone はしません）。
+
+導入完了の目安: ワークスペースを選択し、セッションを開始して短いターンを送信できること。
+
 ## Slack 通知（セッションスレッド）
+
+**オプション機能**（導入の必須手順ではない）。
 
 ターン完了／失敗を **全セッション共通の単一チャネル**へ投稿します。セッションごとに親メッセージ（スレッド）を立て、ターンごとに同じスレッドへコメントします。
 
@@ -19,6 +114,8 @@
 仕様: [003-SlackSessionThreadNotify.md](prompts/phases/000-foundation/branches/feat-skill-close/ideas/003-SlackSessionThreadNotify.md)
 
 ## Web Push 通知（デバイス向け）
+
+**オプション機能**（導入の必須手順ではない）。
 
 ターン完了／失敗を端末の通知として受け取るには、**サーバ側で VAPID を有効にし、デバイスからは HTTPS（secure context）で開く**必要があります。平文の `http://100.x.x.x:8080` だけでは Service Worker / Push 購読は動きません。
 
@@ -128,3 +225,11 @@ iOS の Web Push は **ホーム画面に追加した PWA** からのみ利用�
 - 実装の骨格: [feat-core/ideas/003-PWAAndWebPushNotifications.md](prompts/phases/000-foundation/branches/feat-core/ideas/003-PWAAndWebPushNotifications.md)
 - 通知タップのディープリンク: [feat-push-notification/ideas/000-PushNotifyURLAndLaunchParams.md](prompts/phases/000-foundation/branches/feat-push-notification/ideas/000-PushNotifyURLAndLaunchParams.md)
 - 本 README の設定手順の仕様化: [feat-push-notification/ideas/005-DeviceWebPushSetup.md](prompts/phases/000-foundation/branches/feat-push-notification/ideas/005-DeviceWebPushSetup.md)
+
+## 関連リンク
+
+- 本 README 導入充実の仕様: [000-README-Onboarding.md](prompts/phases/000-foundation/branches/main/ideas/000-README-Onboarding.md)
+- モジュール構成: [000-ModuleAndDirectoryArchitecture.md](prompts/phases/000-foundation/branches/feat-core/ideas/000-ModuleAndDirectoryArchitecture.md)
+- ワークスペース登録: [002-WorkspaceRegistry.md](prompts/phases/000-foundation/branches/feat-core/ideas/002-WorkspaceRegistry.md)
+- Web Push 手順: [005-DeviceWebPushSetup.md](prompts/phases/000-foundation/branches/feat-push-notification/ideas/005-DeviceWebPushSetup.md)
+- Slack 通知: [003-SlackSessionThreadNotify.md](prompts/phases/000-foundation/branches/feat-skill-close/ideas/003-SlackSessionThreadNotify.md)
