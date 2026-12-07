@@ -5,7 +5,8 @@
 > - [feat-push-notification/ideas/005-DeviceWebPushSetup.md](../../feat-push-notification/ideas/005-DeviceWebPushSetup.md)（Web Push 手順）  
 > - [feat-skill-close/ideas/003-SlackSessionThreadNotify.md](../../feat-skill-close/ideas/003-SlackSessionThreadNotify.md)（Slack 通知）  
 > - [feat-core/ideas/000-ModuleAndDirectoryArchitecture.md](../../feat-core/ideas/000-ModuleAndDirectoryArchitecture.md)（モジュール構成・利用モデル）  
-> - [feat-core/ideas/002-WorkspaceRegistry.md](../../feat-core/ideas/002-WorkspaceRegistry.md)（ワークスペース登録）
+> - [feat-core/ideas/002-WorkspaceRegistry.md](../../feat-core/ideas/002-WorkspaceRegistry.md)（ワークスペース登録）  
+> - セキュリティ境界（far-knowledge）: Tailscale 隔離 + 共有トークン + `agentd` loopback のみ
 
 ## 1. 背景 (Background)
 
@@ -17,7 +18,9 @@
 - 起動順序・再起動・疎通確認（`healthz` / ログイン）
 - ワークスペース登録と、エージェント実行までの最短パス
 
-結果として、既存の Slack / Push 節は「動いている人向けの拡張手順」としては有用だが、**導入の入口**になっていない。本仕様は README を「初めて動かすための手順書」に再構成し、既存の通知節は任意（オプション）節として残すことを要件化する。
+加えて、本ブリッジは **エージェント実行・ワークスペース操作・共有トークン認証** を扱うため、インターネットへ直接公開するとセキュリティ上の懸念が大きい。実装・運用は当初から **Tailscale（同一 tailnet）による隔離** を前提としており、共有トークン認証はその上での簡易ガードである。現状 README ではこの設計前提が冒頭で明示されておらず、公開デプロイ可能な一般 Web アプリと誤読されうる。
+
+結果として、既存の Slack / Push 節は「動いている人向けの拡張手順」としては有用だが、**導入の入口**と **セキュリティ前提** が足りない。本仕様は README を「初めて動かすための手順書」に再構成し、Tailscale 前提を明記したうえで、既存の通知節は任意（オプション）節として残すことを要件化する。
 
 コード本体の挙動変更は本仕様の対象外とする（文書と、文書を固定する自動検証が主眼）。
 
@@ -27,19 +30,24 @@
 
 ### 2.1 必須要件 (Must Have)
 
-- **REQ-R1: 冒頭に概要と構成を置く**
+- **REQ-R1: 冒頭に概要・構成・セキュリティ前提を置く**
   - README 先頭付近に、次を簡潔に記載すること。
     - 本リポジトリの目的（ローカル AI コーディング CLI とモバイル Web / 通知をつなぐブリッジ）
     - 主要プロセス: `bin/agentd`（Cursor アダプタ付き CAWA / arctic-tern）と `bin/web`（SPA・共有トークン認証・agentd への ReverseProxy）
     - 利用モデルの要点: ホスト上で稼働し、登録済みワークスペースを切り替えて対象プロジェクトを操作する（詳細は既存アーキテクチャ仕様へのリンクでよい）
-  - ネットワーク境界の要点: `agentd` は loopback 既定、外部からは Tailscale 経由で `web` に到達する想定、と明記すること。
+  - **セキュリティ前提（必須・目立つ位置）**:
+    - 本プロジェクトは **Tailscale（同一 tailnet）によるネットワーク隔離を前提に設計・開発した** こと。
+    - インターネットへの直接公開（ポート開放、Funnel、一般向けクラウド公開など）は **想定外** であり、公開するとセキュリティ懸念が大きいこと。
+    - 認証は共有トークン程度の簡易ガードであり、**Tailscale の代わりにはならない** こと。
+    - `agentd` は loopback 既定で、外からは `web` 経由のみ到達する想定であること。
 
 - **REQ-R2: 導入前提（Prerequisites）節を設ける**
   - 少なくとも次を列挙すること（バージョンはリポジトリの実体に合わせる）。
     - **Go**: `go.mod` の `go` ディレクティブ（現状 `1.27.0`）以上
     - **Node.js + npm**: フロントエンド（`features/web/web/`）のビルドに必要。メジャー版の目安を書く（例: 現行開発ホストで動いている版を参考値として記載）
     - **Cursor Headless CLI（`agent`）**: PATH 上で実行可能であること（`agent --version` で確認できること）
-    - **Tailscale**（ホスト外・モバイルから使う場合）: 同一 tailnet。Push を使う場合は Serve HTTPS が別途必要（詳細は既存 Push 節へ誘導）
+    - **Tailscale（必須前提）**: ホストとクライアント端末が同一 tailnet に参加すること。リモート／モバイル利用の正規経路。Push を使う場合は Serve HTTPS が別途必要（詳細は既存 Push 節へ誘導）
+  - Tailscale を「あると便利」ではなく **セキュリティ境界の前提** として書くこと（REQ-R1 と矛盾させない）。
   - 任意前提として次を区別して書くこと。
     - Slack Bot Token（Slack 通知を使う場合）
     - VAPID 鍵（Web Push を使う場合）
@@ -79,15 +87,17 @@
   - 関連する既存仕様への Markdown 相対リンクを README 末尾または各節に残すこと。
   - ファイル参照はワークスペース相対パスとし、`file://` や環境依存の絶対パスを本文に書かないこと（`portable-file-references` 規約）。
 
-- **REQ-R9: README 必須見出しの自動固定**
+- **REQ-R9: README 必須見出し・文言の自動固定**
   - 導入に必要な見出し（または同等の固定文字列）が `README.md` に存在することを、リポジトリ統合テスト（`tests/integration/repo/`）で検証すること。
   - 固定対象の例（実装時に最終リストを確定してよい。意味が同じなら文言微調整可）:
+    - Tailscale（セキュリティ前提の明示に使う語）
     - 導入前提 / Prerequisites
     - ビルド
     - 設定
     - 起動
     - ワークスペース
     - （既存）Slack / Web Push 関連見出し
+  - Tailscale 前提については、見出しだけでなく「公開は想定外／セキュリティ懸念」に相当する文言が本文に含まれることもテストで固定してよい。
 
 ### 2.2 任意要件 (Nice to Have)
 
@@ -102,8 +112,9 @@
 
 - `bin/agentd` / `bin/web` の API・認証実装・設定スキーマの変更は対象外（文書が現行実装に追従する）。
 - Playwright 等のブラウザ E2E 基盤の導入は対象外。
-- マルチホスト／本番クラウドデプロイ手順は対象外（単一ホスト＋ Tailscale の個人利用を想定）。
+- **インターネット公開・Funnel・一般向けクラウド公開の手順は書かない**（単一ホスト＋ Tailscale の個人利用が正。公開を勧める文言を入れない）。
 - Slack / Push の製品仕様変更は対象外（既存節の再配置と導入導線のみ）。
+- Tailscale 以外の VPN / ゼロトラスト製品への一般化手順は対象外（必要なら後続仕様）。
 
 ---
 
@@ -113,6 +124,7 @@
 flowchart TB
   subgraph readme [README.md 構成]
     A[概要と構成]
+    S[セキュリティ前提: Tailscale]
     B[導入前提]
     C[ビルド]
     D[設定と秘密情報]
@@ -122,7 +134,7 @@ flowchart TB
     H[オプション: Web Push]
     I[関連リンク]
   end
-  A --> B --> C --> D --> E --> F --> G --> H --> I
+  A --> S --> B --> C --> D --> E --> F --> G --> H --> I
 ```
 
 1. **文書編集のみを主作業とする**  
@@ -145,19 +157,22 @@ flowchart TB
 
 ## 4. 検証シナリオ (Verification Scenarios)
 
-1. **文書だけで最短導入が追える**
-   1. 前提ツール一覧を README だけで把握できる。
+1. **セキュリティ前提が一読で分かる**
+   1. README 冒頭付近で、Tailscale 前提で設計・開発したことと、インターネット直接公開は想定外であることが読める。
+   2. 共有トークンだけでは公開境界にならないことが書いてある。
+2. **文書だけで最短導入が追える**
+   1. 前提ツール一覧（Tailscale を含む）を README だけで把握できる。
    2. ビルド → トークン設定 → `restart_root_apps.sh`（または手動起動）→ `healthz` → ログイン、の順が番号付きで追える。
-2. **ワークスペースまで到達できる**
+3. **ワークスペースまで到達できる**
    1. README に従い `workspaces.yaml` または UI から 1 件登録する。
    2. 選択して短いターンを送れる、と完了条件が書いてある。
-3. **オプション節の分離**
+4. **オプション節の分離**
    1. Slack / Web Push 節が「任意」と分かる位置・文言になっている。
    2. 既存の iOS / Android Push 手順と Serve HTTPS の決着内容が残っている。
-4. **秘密の扱い**
+5. **秘密の扱い**
    1. README がトークン・VAPID 秘密鍵をリポジトリに入れないと明示している。
-5. **自動固定**
-   1. 必須見出しを欠いた README だと `repo` 統合テストが失敗する。
+6. **自動固定**
+   1. 必須見出し／Tailscale 前提の固定文言を欠いた README だと `repo` 統合テストが失敗する。
 
 ---
 
@@ -187,7 +202,6 @@ flowchart TB
 
 ## 6. 仮の決定・確認事項
 
-- **仮の決定**: 導入の正ルートは「単一 Linux ホスト + Tailscale + 共有トークン」。クラウド公開や Funnel は書かない（既存 Push 仕様と同じ境界）。
+- **決定（本仕様で固定）**: 導入の正ルートは「単一 Linux ホスト + Tailscale + 共有トークン」。インターネット直接公開・Funnel・一般向けクラウド公開は想定外であり、README でその旨を明記する（既存 Push 仕様の Serve／非 Funnel 境界と整合）。
 - **仮の決定**: Node の必須バージョンは `package.json` に `engines` が無いため、README では「現行開発で確認済みのメジャー版を参考値として記載し、厳密 pin はしない」。将来 `engines` を入れたら README を追従する。
 - **確認事項（運営者）**: 外部公開用に英語 README や CONTRIBUTING を分けるか。本仕様では **日本語の単一 README を充実させる** ことのみを必須とする。 — `backlog:7ef2f2d8-c063-4213-b9ce-52de83bb8f28`
-)
