@@ -18,6 +18,29 @@
 
 本仕様は SPA 中心の UX／既定値変更とする。Cursor アダプタのフラグマッピング（`workspace-write` → CLI 既定権限）は既存のまま変えない。
 
+### 用語: `sandbox_mode`（権限モード）
+
+`sandbox_mode` は **Cursor エージェントがセッション内でどこまで操作してよいか** を表す値である（UI 上の「権限モード」）。セッション作成時に選び、以降そのセッションのターン実行に効く。
+
+| 値 | 意味（利用者向け） | Cursor CLI への写し（既存・変更しない） |
+| :--- | :--- | :--- |
+| `read-only` | 編集させない（質問・調査向き） | `--mode ask` |
+| `workspace-write` | ワークスペース内の編集を許可（日常の主経路） | 追加フラグなし（CLI 既定） |
+| `danger-full-access` | 確認なしで強い操作を許可 | `--force` |
+
+一覧ボタンに出す「権限モード」とは、この `sandbox_mode` のことである。
+
+### 用語: スタンドアロン起動 vs デバイスの通知設定
+
+次の 2 つは **別の判定** である。どちらも取得可能。
+
+| 判定 | 意味 | 取得方法（ブラウザ API） |
+| :--- | :--- | :--- |
+| **スタンドアロン起動** | ホーム画面のアプリ（PWA）として開いているか | `matchMedia("(display-mode: standalone)")` または iOS `navigator.standalone` |
+| **このデバイス／このオリジンの通知設定** | 通知が許可され、Push 購読があるか | `Notification.permission`（`granted` / `denied` / `default`）と `PushManager.getSubscription()`（購読オブジェクトの有無）。サーバ側では `settings/push_subscriptions.yaml` に endpoint があるか |
+
+「オフを出してよいか」の購読中判定には、後者（`getSubscription()` が非 null）を使う。前者は「通常タブではオン不可／オフ非表示」の起動コンテキスト分岐に使う。
+
 ---
 
 ## 2. 要件 (Requirements)
@@ -45,23 +68,22 @@
   - 表示例（文言の細部は実装で調整可）: `2. a1b2 (workspace-write / active)`  
     （追番・短縮 ID・権限モード・status。`work_dir` のフルパスをボタンに出し続ける必要は無いが、出してもよい。）
 
-- **REQ-S5: スタンドアロン判定に基づく Push オン／オフ導線**
-  - **対象は発見性ではない。** 起動コンテキスト（当該アプリ vs 通常ブラウザ）に応じたボタン表示と、押下時の確定動作を直すこと。
-  - **スタンドアロン（当該アプリ）判定は可能**であり、本仕様で用いること。判定（実装でヘルパにまとめてよい）:
-    1. `window.matchMedia("(display-mode: standalone)").matches` が true、または
-    2. iOS Safari 向けに `(navigator as { standalone?: boolean }).standalone === true`
-    - 上記いずれかなら **スタンドアロン起動**とみなす。それ以外は **通常ブラウザ**。
+- **REQ-S5: スタンドアロン判定＋デバイス通知状態に基づく Push オン／オフ導線**
+  - **対象は発見性ではない。** 起動コンテキストと、このデバイスの通知設定状態に応じたボタン表示と、押下時の確定動作を直すこと。
+  - **取得可能な状態（本仕様で用いる）**:
+    1. **スタンドアロン起動か**: `matchMedia("(display-mode: standalone)")` または iOS `navigator.standalone`
+    2. **このデバイス／このオリジンで通知設定されているか**: `Notification.permission` と `PushManager.getSubscription()`（購読オブジェクトの有無）。「有効な通知設定がある」＝少なくとも `getSubscription()` が非 null（必要なら `permission === "granted"` も併用）
   - **通常ブラウザ（非スタンドアロン）**:
     - Push 有効時は **「通知をオン」** を出す。
     - 「通知をオン」押下は **成功させない**。明確なエラー（例: ホーム画面のアプリから開いてください、等）を表示すること。
-    - **「通知をオフ」は出さない**（仮。PWA で購読済みの端末がタブで開いた場合も同様）— `backlog:ee2cd2dd-ba21-4da4-8ebf-e5e0b5525860`
+    - **「通知をオフ」は出さない**（仮。購読済みでもタブではオフ非表示）— `backlog:ee2cd2dd-ba21-4da4-8ebf-e5e0b5525860`
   - **スタンドアロン（当該アプリ）**:
-    - 起動時に `PushManager.getSubscription()`（または同等）で購読を同期する。購読中なら **「通知をオフ」**、未購読なら **「通知をオン」**。
+    - 起動時にデバイス通知状態を同期する。`getSubscription()` が非 null（購読中）なら **「通知をオフ」**、それ以外なら **「通知をオン」**。
     - **オン**: 既存どおり購読＋サーバ POST を完了できること（iOS はホーム画面 PWA 前提の既存制約を維持）。
-    - **オフ押下後の確定処理**:
-      1. （仮）確認または同等の確定ステップ — `backlog:60caeae4-65e1-422e-88e8-81bb0530f5a4`
-      2. ブラウザ側 `unsubscribe`
-      3. サーバ側 `DELETE /api/web/push/subscriptions`
+    - **オフ押下後の確定処理（確認ダイアログ必須）** — `backlog:60caeae4-65e1-422e-88e8-81bb0530f5a4`（決着）:
+      1. 「通知をオフにしますか？」相当の確認ダイアログを出す
+      2. **キャンセル**なら解除しない（購読中のまま）
+      3. **確定**したらブラウザ側 `unsubscribe` → サーバ側 `DELETE /api/web/push/subscriptions`
       4. 成功後、UI を **「通知をオン」** へ更新
     - **失敗時**: サイレント成功にしない。エラー表示し、購読中表示を維持する。
     - **成功のフィードバック**: 文言変化は必須（短い成功メッセージは任意）。
@@ -89,16 +111,20 @@ flowchart TB
   Form["NewSessionForm 既定 workspace-write"] --> Create["createSession"]
   Create --> List["sessions 一覧"]
   List --> Label["追番 + ID先頭4 + sandbox_mode + status"]
-  Det["isStandalone()"] -->|yes| AppMode["購読同期 → オン/オフ"]
+  Det["isStandalone()"] -->|yes| Sync["getSubscription / permission"]
   Det -->|no| TabMode["常に「通知をオン」→ 押下はエラー"]
-  AppMode --> Off["オフ押下 → 確定 → unsubscribe+DELETE"]
+  Sync -->|購読あり| OffBtn["「通知をオフ」"]
+  Sync -->|なし| OnBtn["「通知をオン」"]
+  OffBtn --> Confirm["確認ダイアログ"]
+  Confirm -->|確定| Disable["unsubscribe + DELETE"]
+  Confirm -->|キャンセル| Keep["購読維持"]
 ```
 
 1. **既定値**: `NewSessionForm` と `sessions.ts` のフォールバックを `workspace-write` に変更。単体テストの期待値を更新。
 2. **ラベル生成**: 純関数（例: `formatSessionListLabel(sess, index)`）を切り出し、追番・先頭 4 文字・権限モードを組み立てる。Vitest で固定。
 3. **権限モードの保持**: 一覧 API を確認し、無ければ create 時に map を更新。破棄時はエントリ削除。
 4. **並び**: `created_at` または安定した起動順でソートしてから map で index+1 を付与。
-5. **Push UI**: `isStandalone()` ヘルパを追加。非スタンドアロンはオン押下でエラー。スタンドアロンのみ購読同期とオフ確定導線（確認ステップ仮）。Vitest で分岐・エラー・オフ成功／失敗を固定する。
+5. **Push UI**: `isStandalone()` と `getSubscription()`／`Notification.permission` を分離して扱う。非スタンドアロンはオン押下でエラー。スタンドアロンかつ購読中のみオフ＋**確認ダイアログ必須**。Vitest で分岐・確認キャンセル／確定・エラーを固定する。
 
 ---
 
@@ -116,10 +142,11 @@ flowchart TB
    1. 非スタンドアロンで開く（`display-mode` が browser）。
    2. 「通知をオン」が出る。
    3. 押すとエラーになり、購読は成立しない。
-4. **スタンドアロンのオフ確定**
-   1. スタンドアロンで開き、購読する（または既存購読を同期して「通知をオフ」が出る）。
-   2. 「通知をオフ」を押す → 確定ステップ（仮）→ unsubscribe + DELETE。
-   3. 「通知をオン」に戻りエラーなし。失敗時はエラー＋購読中のまま。
+4. **スタンドアロンのオフ確定（確認ダイアログ）**
+   1. スタンドアロンで開き、購読する（または `getSubscription()` 同期で「通知をオフ」が出る）。
+   2. 「通知をオフ」を押す → 確認ダイアログが出る。
+   3. キャンセルすると購読は残る（「通知をオフ」のまま）。
+   4. 確定すると unsubscribe + DELETE → 「通知をオン」に戻る。失敗時はエラー＋購読中のまま。
 5. **回帰**: 明示的に read-only を選んで作成できる。
 
 ---
@@ -130,7 +157,7 @@ flowchart TB
 |------|----------|
 | REQ-S1 | Vitest: `NewSessionForm` / `App` / `sessions.createSession` の既定値 |
 | REQ-S2〜S4 | Vitest: ラベル関数＋ `App` のセッション一覧 DOM（`getByRole` / testid） |
-| REQ-S5 | Vitest: `isStandalone` 分岐、非standalone のオン押下エラー、standalone の購読同期／オフ成功・失敗 |
+| REQ-S5 | Vitest: `isStandalone` 分岐、`getSubscription`／permission 同期、非standalone オン押下エラー、オフの確認キャンセル／確定成功・失敗 |
 | ビルド | 下記 |
 
 ### ビルド・全体検証
@@ -150,6 +177,6 @@ flowchart TB
 - **仮の決定**: 一覧に `sandbox_mode` が無ければ SPA が保持し、不明時は `unknown`。 — `backlog:b732de27-5d66-45b9-a0d1-1ad057dde639`
 - **仮の決定**: 「上位 4 桁」はセッション ID 文字列の **先頭 4 文字**（16 進前提の桁数ではなく文字数）。
 - **仮の決定**: 追番はワークスペース内・作成古い順の 1 始まり。
-- **仮の決定**: スタンドアロン時の通知オフは押下後に確認（または同等の確定ステップ）を経てから解除する。 — `backlog:60caeae4-65e1-422e-88e8-81bb0530f5a4`
+- **決定**: スタンドアロン時の通知オフは **確認ダイアログ必須**。キャンセルで解除しない。 — `backlog:60caeae4-65e1-422e-88e8-81bb0530f5a4`（決着）
 - **仮の決定**: 「通知をオフ」表示と解除導線はスタンドアロンのみ。通常ブラウザは「通知をオン」のみで押下はエラー。 — `backlog:ee2cd2dd-ba21-4da4-8ebf-e5e0b5525860`
-- **決定**: PWA／スタンドアロン判定は `display-mode: standalone` と iOS `navigator.standalone` で行う（本仕様で採用）。
+- **決定**: 起動形態（スタンドアロン）と、デバイス通知設定（`Notification.permission` / `getSubscription()`）は別判定で、どちらも取得可能。オフ表示の購読中判定には後者を使う。
