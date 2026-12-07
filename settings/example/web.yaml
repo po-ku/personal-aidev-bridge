@@ -1,0 +1,15 @@
+# Example web config. Copy to settings/web.yaml or tmp/web.yaml.
+# Set PAB_WEB_TOKEN in the environment before starting bin/web (do not commit tokens).
+listen_addr: "127.0.0.1:8080"
+agentd_url: "http://127.0.0.1:8787"
+auth_token_env: "PAB_WEB_TOKEN"
+workspaces_path: "settings/workspaces.yaml"
+push_subscriptions_path: "settings/push_subscriptions.yaml"
+vapid_public_key_env: "PAB_VAPID_PUBLIC_KEY"
+vapid_private_key_env: "PAB_VAPID_PRIVATE_KEY"
+# Contact for VAPID JWT "sub". Do NOT write "mailto:..." (webpush-go prepends it).
+vapid_subject: "pab-web-push@example.com"
+slack_bot_token_env: "PAB_SLACK_BOT_TOKEN"
+slack_channel_id: ""
+slack_threads_path: "settings/slack_threads.yaml"
+public_base_url: ""

@@ -208,7 +208,29 @@ None.
 
 ### 総合判定プロセス（testing-rules §9）
 
-実装完了後に §9.3 フォーマットで判定を本計画へ追記する。
+### 総合判定結果
+
+**判定**: ✅ 動作確認完了
+
+#### テスト結果サマリ
+- `./scripts/process/build.sh` PASS
+- `TestReadmeOnboarding` PASS
+- `TestRepoModuleLayout` PASS
+- `git check-ignore settings/workspaces.yaml` → ignore
+
+#### チェック項目の結果
+| # | チェック項目 | 結果 | 備考 |
+|---|------------|------|------|
+| 1 | スキップ | ✅ | なし |
+| 2 | 部分エラー | ✅ | なし |
+| 3 | 迂回 | ✅ | root README / example / `.gitignore` 直接読取 |
+| 4 | コンフィグ誤適用 | ✅ | N/A |
+| 5 | 順序依存 | ✅ | specify 単独 PASS |
+| 6 | カバレッジ | ✅ | E1–E4 を固定 |
+| 7 | 外部状態 | ✅ | ファイル読取のみ |
+
+#### 判定理由
+TDD レッド（見出し・example・gitignore 欠落）→ 実装 → グリーン。アプリ本体未変更。
 
 ## Documentation
 

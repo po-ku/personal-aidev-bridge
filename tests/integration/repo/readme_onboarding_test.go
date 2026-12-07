@@ -22,6 +22,7 @@ func TestReadmeOnboarding(t *testing.T) {
 		"## 設定",
 		"## 起動",
 		"## ワークスペース",
+		"## トラブルシュート",
 		"## Slack 通知",
 		"## Web Push 通知",
 	}
@@ -45,6 +46,7 @@ func TestReadmeOnboarding(t *testing.T) {
 		"scripts/utils/restart_root_apps.sh",
 		"healthz",
 		"settings/workspaces.yaml",
+		"settings/example",
 	}
 	for _, s := range mustContain {
 		if !strings.Contains(body, s) {
@@ -61,5 +63,23 @@ func TestReadmeOnboarding(t *testing.T) {
 		if strings.Contains(body, s) {
 			t.Errorf("README.md must not contain public-exposure guidance %q", s)
 		}
+	}
+
+	for _, rel := range []string{
+		"settings/example/agentd.yaml",
+		"settings/example/web.yaml",
+		"settings/example/workspaces.yaml",
+	} {
+		if _, err := os.Stat(filepath.Join(root, rel)); err != nil {
+			t.Errorf("missing example file %s: %v", rel, err)
+		}
+	}
+
+	ignoreRaw, err := os.ReadFile(filepath.Join(root, ".gitignore"))
+	if err != nil {
+		t.Fatalf("read .gitignore: %v", err)
+	}
+	if !strings.Contains(string(ignoreRaw), "settings/workspaces.yaml") {
+		t.Errorf(".gitignore must list settings/workspaces.yaml")
 	}
 }

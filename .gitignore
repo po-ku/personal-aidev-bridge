@@ -12,6 +12,8 @@ tmp/
 settings/push_subscriptions.yaml
 # Runtime Slack session→thread map (not source of truth for docs)
 settings/slack_threads.yaml
+# Host-specific workspace registry (use settings/example/workspaces.yaml as template)
+settings/workspaces.yaml
 
 # Web SPA build output and dependencies (keep the placeholder .gitkeep)
 features/web/web/dist/*

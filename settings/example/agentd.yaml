@@ -1,0 +1,16 @@
+# Example agentd / arctic-tern config. Copy to settings/agentd.yaml or tmp/agentd.yaml.
+# Public API listen is set by bin/agentd -listen (default 127.0.0.1:8787).
+llm_gateway:
+  port: 14000
+  model_profiles_path: "settings/model_profiles.yaml"
+
+vault:
+  backends: [env, keyring]
+
+agent_service:
+  port: 3100
+
+log:
+  level: "info"
+  outputs:
+    - type: "stdout"

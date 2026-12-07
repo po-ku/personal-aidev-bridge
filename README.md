@@ -50,7 +50,17 @@
 
 - `settings/agentd.yaml` — agentd / arctic-tern 設定
 - `settings/web.yaml` — `listen_addr` / `agentd_url` / `auth_token_env` / workspaces・push・slack パス
-- `settings/workspaces.yaml` — 登録ワークスペース一覧（`name` と絶対パス `path`）
+- `settings/workspaces.yaml` — 登録ワークスペース一覧（`name` と絶対パス `path`）。ホスト固有のため gitignore。見本は `settings/example/workspaces.yaml`
+
+見本からのコピー（初回）:
+
+```bash
+cp settings/example/agentd.yaml settings/agentd.yaml
+cp settings/example/web.yaml settings/web.yaml
+cp settings/example/workspaces.yaml settings/workspaces.yaml
+```
+
+既存の `settings/*.yaml` を上書きしたくない場合は `tmp/agentd.yaml` / `tmp/web.yaml` へコピーし、`restart_root_apps.sh` の優先ルールを使います。`settings/workspaces.yaml` は example をコピーしたあと `path` をこのホストの実ディレクトリ絶対パスに直すか、ログイン後の Web UI から登録してください。
 
 必須環境変数:
 
@@ -61,7 +71,7 @@
 - `scripts/utils/restart_root_apps.sh` は `tmp/agentd.yaml` / `tmp/web.yaml` があればそれを優先し、無ければ `settings/` を使う
 - web 起動時は `tmp/vapid.env` / `tmp/web.env` があれば source する
 
-秘密・ランタイムデータ（トークン、VAPID 秘密鍵、`settings/push_subscriptions.yaml`、`settings/slack_threads.yaml` など）はコミットしないでください。
+秘密・ランタイムデータ（トークン、VAPID 秘密鍵、`settings/push_subscriptions.yaml`、`settings/slack_threads.yaml`、ホスト固有の `settings/workspaces.yaml` など）はコミットしないでください。
 
 ## 起動
 
@@ -94,6 +104,13 @@ PID / ログの既定場所:
 `path` はホスト上の **既存ディレクトリの絶対パス** です（Git リモートからの自動 clone はしません）。
 
 導入完了の目安: ワークスペースを選択し、セッションを開始して短いターンを送信できること。
+
+## トラブルシュート
+
+1. `PAB_WEB_TOKEN` 未設定／短すぎ → `bin/web` 起動失敗またはログイン不可。env を確認する（`tmp/web.env` を source してもよい）。
+2. `agent` が PATH に無い → ターン実行不可。`agent --version` で確認する。
+3. agentd 未起動 → web 経由 API が失敗する（503 等）。`tmp/agentd.log` を見つつ `./scripts/utils/restart_root_apps.sh` で止め直す。
+4. 平文 HTTP で Push しようとした → secure context 不足。後述の Web Push 節（Tailscale Serve HTTPS）を使う。
 
 ## Slack 通知（セッションスレッド）
 

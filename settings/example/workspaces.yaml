@@ -1,0 +1,4 @@
+# Example workspace list. Copy to settings/workspaces.yaml, then add name/path
+# with an absolute directory that exists on this host (or register via Web UI).
+# settings/workspaces.yaml is gitignored (host-specific).
+workspaces: []
