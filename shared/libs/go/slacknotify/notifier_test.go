@@ -48,6 +48,48 @@ func newTestNotifier(t *testing.T, apiURL, token, channel, storePath string) *No
 	}
 }
 
+func TestNotifier_AbsoluteDeepLinkOnParentAndReply(t *testing.T) {
+	apiURL, posts, closeFn := mockSlack(t)
+	defer closeFn()
+	path := filepath.Join(t.TempDir(), "threads.yaml")
+	n := newTestNotifier(t, apiURL, "tok", "C1", path)
+	n.BaseURL = "https://pf-poc-dev.tail46268b.ts.net/"
+
+	ev := notify.Event{
+		Kind:       notify.EventTurnCompleted,
+		SessionID:  "S1",
+		WorkDir:    "/ws-a",
+		Summary:    "done",
+		OccurredAt: time.Now().UTC(),
+	}
+	if err := n.Notify(context.Background(), ev); err != nil {
+		t.Fatalf("Notify: %v", err)
+	}
+	if len(*posts) != 2 {
+		t.Fatalf("posts = %d, want 2", len(*posts))
+	}
+	wantPrefix := "https://pf-poc-dev.tail46268b.ts.net/?"
+	parentText, _ := (*posts)[0].Body["text"].(string)
+	replyText, _ := (*posts)[1].Body["text"].(string)
+	for _, label := range []struct {
+		name string
+		text string
+	}{
+		{"parent", parentText},
+		{"reply", replyText},
+	} {
+		if !strings.Contains(label.text, wantPrefix) {
+			t.Fatalf("%s missing absolute origin %q: %q", label.name, wantPrefix, label.text)
+		}
+		if !strings.Contains(label.text, "work_dir=%2Fws-a") || !strings.Contains(label.text, "session=S1") {
+			t.Fatalf("%s missing deeplink query: %q", label.name, label.text)
+		}
+		if strings.Contains(label.text, "\n/?") {
+			t.Fatalf("%s still has relative deeplink: %q", label.name, label.text)
+		}
+	}
+}
+
 func TestNotifier_FirstTurnCreatesThreadThenReply(t *testing.T) {
 	apiURL, posts, closeFn := mockSlack(t)
 	defer closeFn()
@@ -83,6 +125,11 @@ func TestNotifier_FirstTurnCreatesThreadThenReply(t *testing.T) {
 	replyText, _ := reply["text"].(string)
 	if !strings.Contains(replyText, "Turn completed") {
 		t.Fatalf("reply text = %q", replyText)
+	}
+	for _, needle := range []string{"work_dir=", "session="} {
+		if !strings.Contains(replyText, needle) {
+			t.Fatalf("reply text missing deeplink %q: %q", needle, replyText)
+		}
 	}
 	rec, ok, err := n.Store.Get("/ws-a", "S1")
 	if err != nil || !ok || rec.ThreadTS != "1.000" {

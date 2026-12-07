@@ -36,8 +36,44 @@ auth_token_env: "PAB_WEB_TOKEN"
 		cfg.SlackBotTokenEnv != "PAB_SLACK_BOT_TOKEN" ||
 		cfg.SlackThreadsPath != "settings/slack_threads.yaml" ||
 		cfg.SlackChannelID != "" ||
-		cfg.SlackAPIURL != "" {
+		cfg.SlackAPIURL != "" ||
+		cfg.PublicBaseURL != "" {
 		t.Fatalf("unexpected config: %+v", cfg)
+	}
+}
+
+func TestLoad_PublicBaseURL(t *testing.T) {
+	p := writeTempConfig(t, `
+listen_addr: "127.0.0.1:8080"
+agentd_url: "http://127.0.0.1:8787"
+auth_token_env: "PAB_WEB_TOKEN"
+public_base_url: "https://pf-poc-dev.tail46268b.ts.net"
+`)
+	cfg, err := Load(p)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.PublicBaseURL != "https://pf-poc-dev.tail46268b.ts.net" {
+		t.Fatalf("PublicBaseURL = %q", cfg.PublicBaseURL)
+	}
+}
+
+func TestLoad_InvalidPublicBaseURL(t *testing.T) {
+	cases := []string{
+		"pf-poc-dev.tail46268b.ts.net",
+		"ftp://example.com",
+		"/relative",
+	}
+	for _, raw := range cases {
+		p := writeTempConfig(t, `
+listen_addr: "127.0.0.1:8080"
+agentd_url: "http://127.0.0.1:8787"
+auth_token_env: "PAB_WEB_TOKEN"
+public_base_url: "`+raw+`"
+`)
+		if _, err := Load(p); err == nil {
+			t.Fatalf("expected error for public_base_url %q", raw)
+		}
 	}
 }
 

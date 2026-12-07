@@ -14,3 +14,6 @@ vapid_subject: "pab-web-push@example.com"
 slack_bot_token_env: "PAB_SLACK_BOT_TOKEN"
 slack_channel_id: "" # e.g. "C0123456789"
 slack_threads_path: "settings/slack_threads.yaml"
+# Public HTTPS origin for Slack absolute deeplinks (Tailscale Serve MagicDNS).
+# Empty keeps relative paths only. Example: "https://hostname.tailXXXX.ts.net"
+public_base_url: ""

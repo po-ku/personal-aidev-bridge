@@ -395,7 +395,6 @@ export function App() {
         return;
       }
       setState({ kind: "ready", workDir, sessions });
-      setNavOpen(false);
     } catch (err) {
       if (activeWorkDirRef.current !== workDir) {
         return;

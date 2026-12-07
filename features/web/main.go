@@ -72,6 +72,7 @@ func main() {
 			},
 			Store:   slacknotify.NewStore(cfg.SlackThreadsPath),
 			Channel: slackChannel,
+			BaseURL: strings.TrimSpace(cfg.PublicBaseURL),
 		})
 		log.Printf("slack notify enabled (channel=%s)", slackChannel)
 	} else {

@@ -103,15 +103,15 @@ function closeNavMenu() {
   expect(screen.getByTestId("nav-menu")).toHaveAttribute("hidden");
 }
 
-/** Open menu, switch workspace, wait for auto-close (success), then reopen for menu actions. */
+/** Open menu and switch workspace; menu stays open so follow-up menu actions can proceed. */
 async function switchWorkspace(path: string) {
   openNavMenu();
   fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: path } });
   fireEvent.click(screen.getByRole("button", { name: "切替" }));
   await waitFor(() => {
-    expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "false");
+    expect(listSessionsMock).toHaveBeenCalledWith(path);
   });
-  openNavMenu();
+  expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "true");
 }
 
 describe("App", () => {
@@ -157,16 +157,17 @@ describe("App", () => {
     expect(screen.getByTestId("nav-menu")).toHaveAttribute("hidden");
   });
 
-  it("auto-closes nav menu after a successful workspace switch", async () => {
+  it("keeps nav menu open after a successful workspace switch", async () => {
     listSessionsMock.mockResolvedValueOnce([]);
     render(<App />);
     openNavMenu();
     fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-a" } });
     fireEvent.click(screen.getByRole("button", { name: "切替" }));
     await waitFor(() => {
-      expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "false");
+      expect(listSessionsMock).toHaveBeenCalledWith("/ws-a");
     });
-    expect(listSessionsMock).toHaveBeenCalledWith("/ws-a");
+    expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("nav-menu")).not.toHaveAttribute("hidden");
   });
 
   it("switches workspaces and lists only the target workspace sessions", async () => {
@@ -213,11 +214,8 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: /^SA \(/ })).not.toBeInTheDocument();
 
     wsBDeferred.resolve([{ id: "SB", agent_name: "cursor", status: "active", work_dir: "/ws-b" }]);
-    await waitFor(() => {
-      expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "false");
-    });
-    openNavMenu();
     expect(await screen.findByRole("button", { name: /^SB \(/ })).toBeInTheDocument();
+    expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "true");
   });
 
   it("discards stale responses from an earlier workspace", async () => {
@@ -233,11 +231,8 @@ describe("App", () => {
     // Still loading ws-a; switch to ws-b before ws-a resolves.
     fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-b" } });
     fireEvent.click(screen.getByRole("button", { name: "切替" }));
-    await waitFor(() => {
-      expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "false");
-    });
-    openNavMenu();
     expect(await screen.findByRole("button", { name: /^SB \(/ })).toBeInTheDocument();
+    expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "true");
 
     wsADeferred.resolve([{ id: "SA", agent_name: "cursor", status: "active", work_dir: "/ws-a" }]);
     await waitFor(() => {
@@ -355,9 +350,9 @@ describe("App", () => {
     const selectBtn = await screen.findByTestId("ws-select-proj-a");
     fireEvent.click(selectBtn);
     await waitFor(() => {
-      expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "false");
+      expect(listSessionsMock).toHaveBeenCalledWith("/ws-a");
     });
-    openNavMenu();
+    expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "true");
     expect(await screen.findByRole("button", { name: /^SA \(/ })).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("ワークスペース名"), { target: { value: "proj-b" } });

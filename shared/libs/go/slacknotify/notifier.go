@@ -17,6 +17,7 @@ type Notifier struct {
 	Client   *Client
 	Store    *Store
 	Channel  string
+	BaseURL  string // optional public origin for absolute deeplinks (no trailing slash required)
 	createMu sync.Mutex
 }
 
@@ -36,7 +37,7 @@ func (n *Notifier) Notify(ctx context.Context, ev notify.Event) error {
 	if err != nil {
 		return err
 	}
-	reply := ev.Title() + "\n" + ev.Body()
+	reply := ev.Title() + "\n" + ev.Body() + "\n" + n.sessionURL(ev)
 	_, err = n.Client.PostMessage(ctx, n.Channel, reply, threadTS)
 	return err
 }
@@ -57,7 +58,7 @@ func (n *Notifier) ensureThread(ctx context.Context, ev notify.Event) (string, e
 		return rec.ThreadTS, nil
 	}
 
-	parent := parentText(ev)
+	parent := n.parentText(ev)
 	ts, err := n.Client.PostMessage(ctx, n.Channel, parent, "")
 	if err != nil {
 		return "", err
@@ -80,8 +81,23 @@ func usableThread(rec ThreadRecord, channel string) bool {
 	return rec.ThreadTS != "" && rec.Channel == channel
 }
 
-func parentText(ev notify.Event) string {
-	return fmt.Sprintf("Session %s\nwork_dir: %s\n%s", ev.SessionID, ev.WorkDir, deepLinkURL(ev.WorkDir, ev.SessionID))
+func (n *Notifier) parentText(ev notify.Event) string {
+	return fmt.Sprintf("Session %s\nwork_dir: %s\n%s", ev.SessionID, ev.WorkDir, n.sessionURL(ev))
+}
+
+func (n *Notifier) sessionURL(ev notify.Event) string {
+	return absoluteDeepLink(n.BaseURL, ev.WorkDir, ev.SessionID)
+}
+
+// absoluteDeepLink joins an optional public base URL with the relative deeplink.
+// BaseURL empty keeps the same-origin relative path (mirrors push.DeepLinkURL).
+func absoluteDeepLink(baseURL, workDir, sessionID string) string {
+	rel := deepLinkURL(workDir, sessionID)
+	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	if base == "" {
+		return rel
+	}
+	return base + rel
 }
 
 // deepLinkURL mirrors features/web push.DeepLinkURL without importing features.

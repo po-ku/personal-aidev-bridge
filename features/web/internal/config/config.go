@@ -25,6 +25,7 @@ type Config struct {
 	SlackChannelID        string `yaml:"slack_channel_id"`
 	SlackThreadsPath      string `yaml:"slack_threads_path"`
 	SlackAPIURL           string `yaml:"slack_api_url"` // empty = production Slack API; tests may override
+	PublicBaseURL         string `yaml:"public_base_url"` // empty = relative deeplink only; Slack needs absolute
 }
 
 // Load reads and validates the YAML file at path.
@@ -79,6 +80,12 @@ func validate(c Config) error {
 	}
 	if strings.TrimSpace(c.AuthTokenEnv) == "" {
 		return fmt.Errorf("invalid auth_token_env: must not be empty")
+	}
+	if base := strings.TrimSpace(c.PublicBaseURL); base != "" {
+		u, err := url.Parse(base)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("invalid public_base_url %q: must be an absolute http(s) URL", c.PublicBaseURL)
+		}
 	}
 	return nil
 }
