@@ -7,7 +7,7 @@ export type NewSessionFormProps = {
 };
 
 export function NewSessionForm({ disabled, onCreate }: NewSessionFormProps) {
-  const [sandboxMode, setSandboxMode] = useState<SandboxMode>("read-only");
+  const [sandboxMode, setSandboxMode] = useState<SandboxMode>("workspace-write");
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();

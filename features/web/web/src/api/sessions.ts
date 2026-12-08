@@ -52,7 +52,7 @@ type CreateSessionResponse = {
 // createSession creates a new session in workDir with the specified agent and sandbox mode.
 export async function createSession(workDir: string, params?: CreateSessionParams): Promise<SessionInfo> {
   const agent = params?.agent ?? "cursor";
-  const sandboxMode = params?.sandboxMode ?? "read-only";
+  const sandboxMode = params?.sandboxMode ?? "workspace-write";
   const res = await apiRequest<CreateSessionResponse>("/api/v1/sessions", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

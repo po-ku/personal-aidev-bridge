@@ -33,6 +33,42 @@ describe("api/sessions", () => {
     );
   });
 
+  it("defaults omitted sandboxMode to workspace-write", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ id: "S1", agent_name: "cursor", status: "active", work_dir: "/ws-a" }), {
+        status: 201,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await createSession("/ws-a");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/sessions",
+      expect.objectContaining({
+        body: JSON.stringify({ agent: "cursor", work_dir: "/ws-a", sandbox_mode: "workspace-write" }),
+      }),
+    );
+  });
+
+  it("still posts explicit read-only sandbox_mode", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ id: "S1", agent_name: "cursor", status: "active", work_dir: "/ws-a" }), {
+        status: 201,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await createSession("/ws-a", { sandboxMode: "read-only" });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/sessions",
+      expect.objectContaining({
+        body: JSON.stringify({ agent: "cursor", work_dir: "/ws-a", sandbox_mode: "read-only" }),
+      }),
+    );
+  });
+
   it("loads session history messages", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(

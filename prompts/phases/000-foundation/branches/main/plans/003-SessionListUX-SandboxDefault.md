@@ -3,7 +3,7 @@
 > **Source Specification**: [002-SessionListUX-SandboxDefault.md](../ideas/002-SessionListUX-SandboxDefault.md)  
 > **決着**: 通知オフは確認ダイアログ必須 — `backlog:60caeae4-65e1-422e-88e8-81bb0530f5a4`  
 > **決着**: 一覧 API は `sandbox_mode` / `created_at` を返しうる。SPA は API 優先、欠落時は localStorage／`unknown` — `backlog:b732de27-5d66-45b9-a0d1-1ad057dde639`  
-> **仮決定（本計画どおり実装）**: 非スタンドアロンではオフ非表示・オンはエラー — `backlog:ee2cd2dd-ba21-4da4-8ebf-e5e0b5525860`  
+> **決着**: 非スタンドアロンではオフ非表示・オンはエラー — `backlog:ee2cd2dd-ba21-4da4-8ebf-e5e0b5525860`  
 > **本計画対象外**: REQ-SO1／SO2、Playwright E2E 導入、Cursor `args.go`、agentd スキーマ拡張、Slack UI
 
 ## Goal Description
@@ -12,9 +12,7 @@
 
 ## User Review Required
 
-1. **タブでのオフ非表示**（現状案のまま実装）: PWA 購読後に通常タブで開いても「通知をオフ」は出さず、「通知をオン」＋押下エラー。覆す場合は実装前に指示。 — `backlog:ee2cd2dd-ba21-4da4-8ebf-e5e0b5525860`
-
-それ以外は仕様／決着どおり。問題なければこのまま実装してよい。
+None.（タブではオフ非表示・オンはエラーを現状案どおり決着 — `backlog:ee2cd2dd-ba21-4da4-8ebf-e5e0b5525860`）
 
 ## Requirement Traceability
 
@@ -335,9 +333,25 @@
 
 ### 総合判定結果
 
-（実装完了後に記入）
+**判定**: ✅ 動作確認完了
 
-**判定**: （未実施）
+#### テスト結果サマリ
+- `./scripts/process/build.sh` PASS（Vitest 87）
+- `WebChat|WebPush` 統合 PASS
+
+#### チェック項目の結果
+| # | チェック項目 | 結果 | 備考 |
+|---|------------|------|------|
+| 1 | スキップ | ✅ | なし |
+| 2 | 部分エラー | ✅ | act 警告のみ（既存） |
+| 3 | 迂回 | ✅ | App DOM + 純関数の両方 |
+| 4 | コンフィグ誤適用 | ✅ | Push は standalone mock で分岐固定 |
+| 5 | 順序依存 | ✅ | specify 単独 PASS |
+| 6 | カバレッジ | ✅ | REQ-S1〜S5 |
+| 7 | 外部状態 | ✅ | mock のみ |
+
+#### 判定理由
+追番ラベル・既定 workspace-write・Push 確認ダイアログ／非standalone エラーを Vitest で固定し、web 統合回帰も通過した。
 
 ## Documentation
 

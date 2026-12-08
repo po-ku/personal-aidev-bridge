@@ -13,6 +13,7 @@ import {
 } from "./api/sessions";
 import { addWorkspace, listWorkspaces, removeWorkspace } from "./api/workspaces";
 import { App } from "./App";
+import { hasPushSubscription, isStandalone } from "./pushEnv";
 
 vi.mock("./api/workspaces", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./api/workspaces")>();
@@ -63,6 +64,11 @@ vi.mock("./api/push", async (importOriginal) => {
   };
 });
 
+vi.mock("./pushEnv", () => ({
+  isStandalone: vi.fn(() => false),
+  hasPushSubscription: vi.fn(async () => false),
+}));
+
 const listSessionsMock = vi.mocked(listSessions);
 const discardSessionMock = vi.mocked(discardSession);
 const createSessionMock = vi.mocked(createSession);
@@ -76,6 +82,8 @@ const removeWorkspaceMock = vi.mocked(removeWorkspace);
 const getVapidConfigMock = vi.mocked(getVapidConfig);
 const enableBrowserPushMock = vi.mocked(enableBrowserPush);
 const disableBrowserPushMock = vi.mocked(disableBrowserPush);
+const isStandaloneMock = vi.mocked(isStandalone);
+const hasPushSubscriptionMock = vi.mocked(hasPushSubscription);
 
 function deferred<T>() {
   let resolve!: (val: T) => void;
@@ -117,6 +125,9 @@ async function switchWorkspace(path: string) {
 describe("App", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    localStorage.clear();
+    isStandaloneMock.mockReturnValue(false);
+    hasPushSubscriptionMock.mockResolvedValue(false);
     listWorkspacesMock.mockResolvedValue([]);
     listSessionsMock.mockResolvedValue([]);
     getSessionHistoryMock.mockResolvedValue([]);
@@ -177,7 +188,7 @@ describe("App", () => {
 
     render(<App />);
     await switchWorkspace("/ws-b");
-    expect(await screen.findByRole("button", { name: /^SB \(/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^1\. SB \(/ })).toBeInTheDocument();
     expect(listSessionsMock).toHaveBeenCalledWith("/ws-b");
   });
 
@@ -189,11 +200,11 @@ describe("App", () => {
 
     render(<App />);
     await switchWorkspace("/ws-a");
-    expect(await screen.findByRole("button", { name: /^S1 \(/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^1\. S1 \(/ })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "破棄 S1" }));
     await waitFor(() => {
-      expect(screen.queryByRole("button", { name: /^S1 \(/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^1\. S1 \(/ })).not.toBeInTheDocument();
     });
     expect(discardSessionMock).toHaveBeenCalledWith("S1", "/ws-a");
     expect(listSessionsMock).toHaveBeenCalledTimes(2);
@@ -207,14 +218,14 @@ describe("App", () => {
 
     render(<App />);
     await switchWorkspace("/ws-a");
-    expect(await screen.findByRole("button", { name: /^SA \(/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^1\. SA \(/ })).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-b" } });
     fireEvent.click(screen.getByRole("button", { name: "切替" }));
-    expect(screen.queryByRole("button", { name: /^SA \(/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^1\. SA \(/ })).not.toBeInTheDocument();
 
     wsBDeferred.resolve([{ id: "SB", agent_name: "cursor", status: "active", work_dir: "/ws-b" }]);
-    expect(await screen.findByRole("button", { name: /^SB \(/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^1\. SB \(/ })).toBeInTheDocument();
     expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "true");
   });
 
@@ -231,12 +242,12 @@ describe("App", () => {
     // Still loading ws-a; switch to ws-b before ws-a resolves.
     fireEvent.change(screen.getByLabelText("ワークスペース"), { target: { value: "/ws-b" } });
     fireEvent.click(screen.getByRole("button", { name: "切替" }));
-    expect(await screen.findByRole("button", { name: /^SB \(/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^1\. SB \(/ })).toBeInTheDocument();
     expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "true");
 
     wsADeferred.resolve([{ id: "SA", agent_name: "cursor", status: "active", work_dir: "/ws-a" }]);
     await waitFor(() => {
-      expect(screen.queryByRole("button", { name: /^SA \(/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^1\. SA \(/ })).not.toBeInTheDocument();
     });
   });
 
@@ -294,7 +305,7 @@ describe("App", () => {
     await switchWorkspace("/ws-a");
     expect(await screen.findByTestId("create-session-btn")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByTestId("sandbox-mode-select"), { target: { value: "workspace-write" } });
+    expect(screen.getByTestId("sandbox-mode-select")).toHaveValue("workspace-write");
     fireEvent.click(screen.getByTestId("create-session-btn"));
     expect(await screen.findByText("セッション: S-NEW")).toBeInTheDocument();
     expect(createSessionMock).toHaveBeenCalledWith("/ws-a", { sandboxMode: "workspace-write" });
@@ -325,7 +336,7 @@ describe("App", () => {
 
     render(<App />);
     await switchWorkspace("/ws-a");
-    fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^1\. S1 \(/ }));
     expect(await screen.findByTestId("chat-input")).toBeInTheDocument();
     expect(screen.getByTestId("jump-bottom")).toHaveAttribute("href", "#chat-composer");
     expect(document.getElementById("chat-composer")).not.toBeNull();
@@ -353,7 +364,7 @@ describe("App", () => {
       expect(listSessionsMock).toHaveBeenCalledWith("/ws-a");
     });
     expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "true");
-    expect(await screen.findByRole("button", { name: /^SA \(/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^1\. SA \(/ })).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("ワークスペース名"), { target: { value: "proj-b" } });
     fireEvent.change(screen.getByLabelText("ワークスペースパス"), { target: { value: "/ws-b" } });
@@ -366,13 +377,29 @@ describe("App", () => {
     });
   });
 
-  it("shows push toggle only when VAPID is enabled and toggles subscription", async () => {
+  it("rejects push enable outside standalone and keeps label on", async () => {
     getVapidConfigMock.mockResolvedValue({ enabled: true, public_key: "pk" });
+    isStandaloneMock.mockReturnValue(false);
+
+    render(<App />);
+    openNavMenu();
+    const toggle = await screen.findByTestId("push-toggle-btn");
+    expect(toggle).toHaveTextContent("通知をオン");
+    fireEvent.click(toggle);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/ホーム画面のアプリ/);
+    expect(enableBrowserPushMock).not.toHaveBeenCalled();
+    expect(screen.getByTestId("push-toggle-btn")).toHaveTextContent("通知をオン");
+  });
+
+  it("enables push in standalone and confirms before disable", async () => {
+    getVapidConfigMock.mockResolvedValue({ enabled: true, public_key: "pk" });
+    isStandaloneMock.mockReturnValue(true);
     enableBrowserPushMock.mockResolvedValue({
       endpoint: "https://push.example/1",
       keys: { p256dh: "p", auth: "a" },
     });
     disableBrowserPushMock.mockResolvedValue(undefined);
+    const confirmMock = vi.spyOn(window, "confirm").mockReturnValue(true);
 
     render(<App />);
     openNavMenu();
@@ -387,9 +414,57 @@ describe("App", () => {
 
     fireEvent.click(screen.getByTestId("push-toggle-btn"));
     await waitFor(() => {
+      expect(confirmMock).toHaveBeenCalled();
       expect(disableBrowserPushMock).toHaveBeenCalled();
       expect(screen.getByTestId("push-toggle-btn")).toHaveTextContent("通知をオン");
     });
+    confirmMock.mockRestore();
+  });
+
+  it("keeps subscription when push-off confirm is cancelled", async () => {
+    getVapidConfigMock.mockResolvedValue({ enabled: true, public_key: "pk" });
+    isStandaloneMock.mockReturnValue(true);
+    hasPushSubscriptionMock.mockResolvedValue(true);
+    const confirmMock = vi.spyOn(window, "confirm").mockReturnValue(false);
+
+    render(<App />);
+    openNavMenu();
+    expect(await screen.findByTestId("push-toggle-btn")).toHaveTextContent("通知をオフ");
+    fireEvent.click(screen.getByTestId("push-toggle-btn"));
+    await waitFor(() => {
+      expect(confirmMock).toHaveBeenCalled();
+    });
+    expect(disableBrowserPushMock).not.toHaveBeenCalled();
+    expect(screen.getByTestId("push-toggle-btn")).toHaveTextContent("通知をオフ");
+    confirmMock.mockRestore();
+  });
+
+  it("lists sessions oldest-first with ordinal labels", async () => {
+    listSessionsMock.mockResolvedValueOnce([
+      {
+        id: "S-NEW",
+        agent_name: "cursor",
+        status: "active",
+        work_dir: "/ws-a",
+        sandbox_mode: "read-only",
+        created_at: "2026-12-08T12:00:00Z",
+      },
+      {
+        id: "S-OLD",
+        agent_name: "cursor",
+        status: "active",
+        work_dir: "/ws-a",
+        sandbox_mode: "workspace-write",
+        created_at: "2026-12-07T12:00:00Z",
+      },
+    ]);
+
+    render(<App />);
+    await switchWorkspace("/ws-a");
+    expect(
+      await screen.findByRole("button", { name: "1. S-OL (workspace-write / active)" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "2. S-NE (read-only / active)" })).toBeInTheDocument();
   });
 
   it("hides push toggle when VAPID is disabled", async () => {
@@ -449,7 +524,7 @@ describe("App", () => {
 
     render(<App />);
     await switchWorkspace("/ws-a");
-    fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^1\. S1 \(/ }));
 
     expect(await screen.findByText("partial more")).toBeInTheDocument();
     expect(screen.getByTestId("chat-context-usage")).toHaveTextContent("40%");
@@ -474,7 +549,7 @@ describe("App", () => {
 
     render(<App />);
     await switchWorkspace("/ws-a");
-    fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^1\. S1 \(/ }));
 
     expect(await screen.findByText("only history")).toBeInTheDocument();
     await waitFor(() => {
@@ -509,7 +584,7 @@ describe("App", () => {
 
     render(<App />);
     await switchWorkspace("/ws-a");
-    fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^1\. S1 \(/ }));
 
     expect(await screen.findByText("partial live more", {}, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.queryByText("partial live live")).not.toBeInTheDocument();
@@ -541,7 +616,7 @@ describe("App", () => {
 
     render(<App />);
     await switchWorkspace("/ws-a");
-    fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^1\. S1 \(/ }));
 
     expect(await screen.findByText("chunk", {}, { timeout: 3000 })).toBeInTheDocument();
     await waitFor(
@@ -578,7 +653,7 @@ describe("App", () => {
 
     render(<App />);
     await switchWorkspace("/ws-a");
-    fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^1\. S1 \(/ }));
 
     expect(await screen.findByText("partial again", {}, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.queryByText(/^live$/)).not.toBeInTheDocument();
@@ -632,7 +707,7 @@ describe("App", () => {
 
     render(<App />);
     await switchWorkspace("/ws-a");
-    fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^1\. S1 \(/ }));
     expect(await screen.findByTestId("chat-input")).toBeInTheDocument();
 
     fireEvent.change(screen.getByTestId("chat-input"), { target: { value: "hi" } });
@@ -664,7 +739,7 @@ describe("App", () => {
 
     render(<App />);
     await switchWorkspace("/ws-a");
-    fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^1\. S1 \(/ }));
 
     expect(await screen.findByText("hello")).toBeInTheDocument();
     expect(screen.getByTestId("chat-usage")).toHaveTextContent("in=509425");
@@ -687,7 +762,7 @@ describe("App", () => {
 
     render(<App />);
     await switchWorkspace("/ws-a");
-    fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^1\. S1 \(/ }));
     fireEvent.change(await screen.findByTestId("chat-input"), { target: { value: "hi" } });
     fireEvent.click(screen.getByTestId("chat-send"));
 
@@ -710,7 +785,7 @@ describe("App", () => {
 
     render(<App />);
     await switchWorkspace("/ws-a");
-    fireEvent.click(await screen.findByRole("button", { name: /^S1 \(/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^1\. S1 \(/ }));
     await waitFor(() => {
       expect(followMessageStreamMock).toHaveBeenCalledTimes(1);
     });

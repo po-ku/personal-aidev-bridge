@@ -19,6 +19,13 @@ import { ChatView } from "./components/ChatView";
 import { NewSessionForm } from "./components/NewSessionForm";
 import { computeContextUsage } from "./contextUsage";
 import { clearLaunchParamsFromHistory, parseLaunchParams } from "./launchParams";
+import { hasPushSubscription, isStandalone } from "./pushEnv";
+import {
+  forgetSandboxMode,
+  rememberSandboxMode,
+  resolveSandboxMode,
+} from "./sandboxModeStore";
+import { formatSessionListLabel, sortSessionsForList } from "./sessionListLabel";
 import { isAbsoluteWorkspace } from "./workspace/workspace";
 
 const FOLLOW_BACKOFF_MS = [500, 1000, 2000];
@@ -190,13 +197,21 @@ export function App() {
         }
       });
     void getVapidConfig()
-      .then((cfg) => {
+      .then(async (cfg) => {
         if (cancelled) {
           return;
         }
         if (cfg.enabled) {
           setPushEnabled(true);
           setPushPublicKey(cfg.public_key);
+          try {
+            const subscribed = await hasPushSubscription();
+            if (!cancelled) {
+              setPushSubscribed(subscribed);
+            }
+          } catch {
+            // Subscription probe is best-effort; keep default false.
+          }
         }
       })
       .catch(() => {
@@ -232,15 +247,29 @@ export function App() {
 
   async function handlePushToggle() {
     setPushError(null);
-    setPushBusy(true);
-    try {
-      if (pushSubscribed) {
+    if (!isStandalone()) {
+      setPushError("ホーム画面のアプリから開いて通知をオンにしてください");
+      return;
+    }
+    if (pushSubscribed) {
+      if (!window.confirm("通知をオフにしますか？")) {
+        return;
+      }
+      setPushBusy(true);
+      try {
         await disableBrowserPush();
         setPushSubscribed(false);
-      } else {
-        await enableBrowserPush(pushPublicKey);
-        setPushSubscribed(true);
+      } catch (err) {
+        setPushError(err instanceof Error ? err.message : "Push 設定に失敗しました");
+      } finally {
+        setPushBusy(false);
       }
+      return;
+    }
+    setPushBusy(true);
+    try {
+      await enableBrowserPush(pushPublicKey);
+      setPushSubscribed(true);
     } catch (err) {
       setPushError(err instanceof Error ? err.message : "Push 設定に失敗しました");
     } finally {
@@ -429,6 +458,7 @@ export function App() {
   async function handleDiscard(id: string, workDir: string) {
     try {
       await discardSession(id, workDir);
+      forgetSandboxMode(id);
       if (selectedSession?.id === id) {
         resetChat();
       }
@@ -456,6 +486,9 @@ export function App() {
     const workDir = state.workDir;
     try {
       const created = await createSession(workDir, { sandboxMode });
+      if (created.id) {
+        rememberSandboxMode(created.id, sandboxMode);
+      }
       const sessions = await listSessions(workDir);
       if (activeWorkDirRef.current !== workDir) {
         return;
@@ -695,7 +728,7 @@ export function App() {
               disabled={pushBusy}
               onClick={() => void handlePushToggle()}
             >
-              {pushSubscribed ? "通知をオフ" : "通知をオン"}
+              {isStandalone() && pushSubscribed ? "通知をオフ" : "通知をオン"}
             </button>
             {pushError && <p role="alert">{pushError}</p>}
           </section>
@@ -768,20 +801,23 @@ export function App() {
           <>
             <NewSessionForm disabled={streaming} onCreate={handleCreateSession} />
             <ul>
-              {state.sessions.map((s) => (
-                <li key={s.id}>
-                  <button type="button" onClick={() => void handleSelectSession(s)}>
-                    {s.id} ({s.agent_name} / {s.status}) - {s.work_dir}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`破棄 ${s.id}`}
-                    onClick={() => void handleDiscard(s.id, state.workDir)}
-                  >
-                    破棄
-                  </button>
-                </li>
-              ))}
+              {sortSessionsForList(state.sessions).map((s, i) => {
+                const view = { ...s, sandbox_mode: resolveSandboxMode(s) };
+                return (
+                  <li key={s.id}>
+                    <button type="button" onClick={() => void handleSelectSession(s)}>
+                      {formatSessionListLabel(view, i + 1)}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`破棄 ${s.id}`}
+                      onClick={() => void handleDiscard(s.id, state.workDir)}
+                    >
+                      破棄
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           </>
         )}
