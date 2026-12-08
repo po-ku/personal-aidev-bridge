@@ -90,6 +90,82 @@ func TestNotifier_AbsoluteDeepLinkOnParentAndReply(t *testing.T) {
 	}
 }
 
+func TestNotifier_MentionPrefixOnParentAndReply(t *testing.T) {
+	apiURL, posts, closeFn := mockSlack(t)
+	defer closeFn()
+	path := filepath.Join(t.TempDir(), "threads.yaml")
+	n := newTestNotifier(t, apiURL, "tok", "C1", path)
+	n.MentionUserIDs = []string{"U111", "U222"}
+
+	ev := notify.Event{
+		Kind:       notify.EventTurnCompleted,
+		SessionID:  "S1",
+		WorkDir:    "/ws-a",
+		Summary:    "done",
+		OccurredAt: time.Now().UTC(),
+	}
+	if err := n.Notify(context.Background(), ev); err != nil {
+		t.Fatalf("Notify: %v", err)
+	}
+	if len(*posts) != 2 {
+		t.Fatalf("posts = %d, want 2", len(*posts))
+	}
+	wantPrefix := "<@U111> <@U222>\n"
+	parentText, _ := (*posts)[0].Body["text"].(string)
+	replyText, _ := (*posts)[1].Body["text"].(string)
+	for _, label := range []struct {
+		name string
+		text string
+	}{
+		{"parent", parentText},
+		{"reply", replyText},
+	} {
+		if !strings.HasPrefix(label.text, wantPrefix) {
+			t.Fatalf("%s missing mention prefix %q: %q", label.name, wantPrefix, label.text)
+		}
+	}
+	if !strings.Contains(parentText, "Session S1") || !strings.Contains(parentText, "/ws-a") {
+		t.Fatalf("parent body missing session fields: %q", parentText)
+	}
+	if !strings.Contains(replyText, "Turn completed") {
+		t.Fatalf("reply body missing title: %q", replyText)
+	}
+}
+
+func TestNotifier_NoMentionWhenEmpty(t *testing.T) {
+	apiURL, posts, closeFn := mockSlack(t)
+	defer closeFn()
+	path := filepath.Join(t.TempDir(), "threads.yaml")
+	n := newTestNotifier(t, apiURL, "tok", "C1", path)
+
+	ev := notify.Event{
+		Kind:       notify.EventTurnCompleted,
+		SessionID:  "S1",
+		WorkDir:    "/ws-a",
+		Summary:    "done",
+		OccurredAt: time.Now().UTC(),
+	}
+	if err := n.Notify(context.Background(), ev); err != nil {
+		t.Fatalf("Notify: %v", err)
+	}
+	if len(*posts) != 2 {
+		t.Fatalf("posts = %d, want 2", len(*posts))
+	}
+	parentText, _ := (*posts)[0].Body["text"].(string)
+	replyText, _ := (*posts)[1].Body["text"].(string)
+	for _, label := range []struct {
+		name string
+		text string
+	}{
+		{"parent", parentText},
+		{"reply", replyText},
+	} {
+		if strings.Contains(label.text, "<@") {
+			t.Fatalf("%s unexpectedly contains mention: %q", label.name, label.text)
+		}
+	}
+}
+
 func TestNotifier_FirstTurnCreatesThreadThenReply(t *testing.T) {
 	apiURL, posts, closeFn := mockSlack(t)
 	defer closeFn()

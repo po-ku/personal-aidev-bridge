@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -37,8 +38,56 @@ auth_token_env: "PAB_WEB_TOKEN"
 		cfg.SlackThreadsPath != "settings/slack_threads.yaml" ||
 		cfg.SlackChannelID != "" ||
 		cfg.SlackAPIURL != "" ||
-		cfg.PublicBaseURL != "" {
+		cfg.PublicBaseURL != "" ||
+		len(cfg.SlackMentionUserIDs) != 0 {
 		t.Fatalf("unexpected config: %+v", cfg)
+	}
+}
+
+func TestLoad_SlackMentionUserIDs(t *testing.T) {
+	p := writeTempConfig(t, `
+listen_addr: "127.0.0.1:8080"
+agentd_url: "http://127.0.0.1:8787"
+auth_token_env: "PAB_WEB_TOKEN"
+slack_mention_user_ids: ["U111AAA", " U222BBB ", "", "U333CCC"]
+`)
+	cfg, err := Load(p)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	want := []string{"U111AAA", "U222BBB", "U333CCC"}
+	if len(cfg.SlackMentionUserIDs) != len(want) {
+		t.Fatalf("SlackMentionUserIDs = %#v, want %#v", cfg.SlackMentionUserIDs, want)
+	}
+	for i := range want {
+		if cfg.SlackMentionUserIDs[i] != want[i] {
+			t.Fatalf("SlackMentionUserIDs = %#v, want %#v", cfg.SlackMentionUserIDs, want)
+		}
+	}
+}
+
+func TestLoad_SlackMentionUserIDs_Invalid(t *testing.T) {
+	cases := []string{
+		"@alice",
+		"U12 34",
+		"<@U111>",
+		"here",
+		"C0123",
+	}
+	for _, raw := range cases {
+		p := writeTempConfig(t, `
+listen_addr: "127.0.0.1:8080"
+agentd_url: "http://127.0.0.1:8787"
+auth_token_env: "PAB_WEB_TOKEN"
+slack_mention_user_ids: ["`+raw+`"]
+`)
+		_, err := Load(p)
+		if err == nil {
+			t.Fatalf("expected error for slack_mention_user_ids entry %q", raw)
+		}
+		if !strings.Contains(err.Error(), raw) {
+			t.Fatalf("error %q should mention invalid value %q", err, raw)
+		}
 	}
 }
 
@@ -86,6 +135,7 @@ slack_bot_token_env: "CUSTOM_SLACK_TOKEN"
 slack_channel_id: "C999"
 slack_threads_path: "tmp/threads.yaml"
 slack_api_url: "http://127.0.0.1:9/chat.postMessage"
+slack_mention_user_ids: ["U999"]
 `)
 	cfg, err := Load(p)
 	if err != nil {
@@ -94,7 +144,9 @@ slack_api_url: "http://127.0.0.1:9/chat.postMessage"
 	if cfg.SlackBotTokenEnv != "CUSTOM_SLACK_TOKEN" ||
 		cfg.SlackChannelID != "C999" ||
 		cfg.SlackThreadsPath != "tmp/threads.yaml" ||
-		cfg.SlackAPIURL != "http://127.0.0.1:9/chat.postMessage" {
+		cfg.SlackAPIURL != "http://127.0.0.1:9/chat.postMessage" ||
+		len(cfg.SlackMentionUserIDs) != 1 ||
+		cfg.SlackMentionUserIDs[0] != "U999" {
 		t.Fatalf("slack overrides: %+v", cfg)
 	}
 }

@@ -125,10 +125,11 @@ PID / ログの既定場所:
    - `slack_bot_token_env: PAB_SLACK_BOT_TOKEN`
    - `slack_channel_id: "C0123456789"`（空のままだと Slack 通知は無効）
    - `slack_threads_path: settings/slack_threads.yaml`（セッション→`thread_ts` のマップ。gitignore）
+   - `slack_mention_user_ids: ["U012ABCDEF"]`（任意。空ならメンション無し。親とターン返信の先頭に `<@…>`）
 
 4. `bin/web` 起動ログに `slack notify enabled (channel=...)` が出れば有効。トークンまたは `channel_id` が無いときは `slack notify disabled` で起動を継続する（Web Push には影響しない）。
 
-仕様: [003-SlackSessionThreadNotify.md](prompts/phases/000-foundation/branches/feat-skill-close/ideas/003-SlackSessionThreadNotify.md)
+仕様: [003-SlackSessionThreadNotify.md](prompts/phases/000-foundation/branches/feat-skill-close/ideas/003-SlackSessionThreadNotify.md)、[003-SlackNotifyMentions.md](prompts/phases/000-foundation/branches/main/ideas/003-SlackNotifyMentions.md)
 
 ## Web Push 通知（デバイス向け）
 

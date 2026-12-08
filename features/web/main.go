@@ -70,9 +70,10 @@ func main() {
 				Token:  slackToken,
 				APIURL: strings.TrimSpace(cfg.SlackAPIURL),
 			},
-			Store:   slacknotify.NewStore(cfg.SlackThreadsPath),
-			Channel: slackChannel,
-			BaseURL: strings.TrimSpace(cfg.PublicBaseURL),
+			Store:          slacknotify.NewStore(cfg.SlackThreadsPath),
+			Channel:        slackChannel,
+			BaseURL:        strings.TrimSpace(cfg.PublicBaseURL),
+			MentionUserIDs: append([]string(nil), cfg.SlackMentionUserIDs...),
 		})
 		log.Printf("slack notify enabled (channel=%s)", slackChannel)
 	} else {

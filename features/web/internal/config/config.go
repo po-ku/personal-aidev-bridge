@@ -21,11 +21,12 @@ type Config struct {
 	VAPIDPublicKeyEnv     string `yaml:"vapid_public_key_env"`
 	VAPIDPrivateKeyEnv    string `yaml:"vapid_private_key_env"`
 	VAPIDSubject          string `yaml:"vapid_subject"`
-	SlackBotTokenEnv      string `yaml:"slack_bot_token_env"`
-	SlackChannelID        string `yaml:"slack_channel_id"`
-	SlackThreadsPath      string `yaml:"slack_threads_path"`
-	SlackAPIURL           string `yaml:"slack_api_url"` // empty = production Slack API; tests may override
-	PublicBaseURL         string `yaml:"public_base_url"` // empty = relative deeplink only; Slack needs absolute
+	SlackBotTokenEnv      string   `yaml:"slack_bot_token_env"`
+	SlackChannelID        string   `yaml:"slack_channel_id"`
+	SlackThreadsPath      string   `yaml:"slack_threads_path"`
+	SlackAPIURL           string   `yaml:"slack_api_url"` // empty = production Slack API; tests may override
+	SlackMentionUserIDs   []string `yaml:"slack_mention_user_ids"`
+	PublicBaseURL         string   `yaml:"public_base_url"` // empty = relative deeplink only; Slack needs absolute
 }
 
 // Load reads and validates the YAML file at path.
@@ -62,10 +63,46 @@ func Load(path string) (Config, error) {
 	if strings.TrimSpace(cfg.SlackThreadsPath) == "" {
 		cfg.SlackThreadsPath = "settings/slack_threads.yaml"
 	}
+	normalized, err := normalizeSlackMentionUserIDs(cfg.SlackMentionUserIDs)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.SlackMentionUserIDs = normalized
 	if err := validate(cfg); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil
+}
+
+func normalizeSlackMentionUserIDs(ids []string) ([]string, error) {
+	out := make([]string, 0, len(ids))
+	for _, raw := range ids {
+		id := strings.TrimSpace(raw)
+		if id == "" {
+			continue
+		}
+		if !isSlackUserID(id) {
+			return nil, fmt.Errorf("invalid slack_mention_user_ids entry %q: want Slack member ID like U012ABCDEF", id)
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+func isSlackUserID(s string) bool {
+	if len(s) < 3 {
+		return false
+	}
+	if s[0] != 'U' && s[0] != 'W' {
+		return false
+	}
+	for i := 1; i < len(s); i++ {
+		c := s[i]
+		if (c < 'A' || c > 'Z') && (c < '0' || c > '9') {
+			return false
+		}
+	}
+	return true
 }
 
 // validate checks that ListenAddr is host:port, AgentdURL is an absolute http(s) URL,

@@ -67,6 +67,114 @@ func TestWebSlackNotify_DisabledWithoutToken(t *testing.T) {
 	}
 }
 
+func TestWebSlackNotify_MentionsOnParentAndReply(t *testing.T) {
+	var mu sync.Mutex
+	var posts []slackPostRecord
+	var n int
+	slackSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		mu.Lock()
+		posts = append(posts, slackPostRecord{Body: body})
+		n++
+		ts := fmt.Sprintf("%d.000", n)
+		mu.Unlock()
+		_, _ = fmt.Fprintf(w, `{"ok":true,"ts":%q}`, ts)
+	}))
+	defer slackSrv.Close()
+
+	agentdURL, _, stopAgentd := startAgentd(t, fakeStreamAgentScript)
+	defer stopAgentd()
+
+	threadsPath := filepath.Join(t.TempDir(), "slack_threads.yaml")
+	webURL, stopWeb := startWebWith(t, agentdURL, webOpts{
+		extraYAML: "slack_channel_id: \"C0123\"\n" +
+			"slack_threads_path: " + mustYAMLString(t, threadsPath) + "\n" +
+			"slack_api_url: " + mustYAMLString(t, slackSrv.URL) + "\n" +
+			"slack_mention_user_ids: [\"U111AAA\", \"U222BBB\"]\n",
+		extraEnv: []string{
+			"PAB_SLACK_BOT_TOKEN=test-token",
+			"PAB_VAPID_PUBLIC_KEY=",
+			"PAB_VAPID_PRIVATE_KEY=",
+		},
+	})
+	defer stopWeb()
+
+	client := loggedInClient(t, webURL)
+	ws := t.TempDir()
+	sessionID := createChatSession(t, client, webURL, ws)
+	drainMessageStream(t, client, webURL, sessionID, ws)
+	waitFor(t, 5*time.Second, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(posts) >= 2
+	})
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(posts) < 2 {
+		t.Fatalf("posts = %d, want >= 2", len(posts))
+	}
+	wantPrefix := "<@U111AAA> <@U222BBB>\n"
+	parentText, _ := posts[0].Body["text"].(string)
+	replyText, _ := posts[1].Body["text"].(string)
+	if !strings.HasPrefix(parentText, wantPrefix) {
+		t.Fatalf("parent missing mention prefix: %q", parentText)
+	}
+	if !strings.HasPrefix(replyText, wantPrefix) {
+		t.Fatalf("reply missing mention prefix: %q", replyText)
+	}
+}
+
+func TestWebSlackNotify_MentionsDoNotEnableWithoutToken(t *testing.T) {
+	var mu sync.Mutex
+	var hits int
+	slackSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits++
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{"ok":true,"ts":"1.0"}`))
+	}))
+	defer slackSrv.Close()
+
+	agentdURL, _, stopAgentd := startAgentd(t, fakeStreamAgentScript)
+	defer stopAgentd()
+
+	threadsPath := filepath.Join(t.TempDir(), "slack_threads.yaml")
+	var logs syncBuf
+	webURL, stopWeb := startWebWith(t, agentdURL, webOpts{
+		logBuf: &logs,
+		extraYAML: "slack_channel_id: \"C1\"\n" +
+			"slack_threads_path: " + mustYAMLString(t, threadsPath) + "\n" +
+			"slack_api_url: " + mustYAMLString(t, slackSrv.URL) + "\n" +
+			"slack_mention_user_ids: [\"U111AAA\"]\n",
+		extraEnv: []string{
+			"PAB_SLACK_BOT_TOKEN=",
+			"PAB_VAPID_PUBLIC_KEY=",
+			"PAB_VAPID_PRIVATE_KEY=",
+		},
+	})
+	defer stopWeb()
+
+	if !strings.Contains(logs.Tail(8192), "slack notify disabled") {
+		t.Fatalf("expected disabled log, got:\n%s", logs.Tail(8192))
+	}
+
+	client := loggedInClient(t, webURL)
+	ws := t.TempDir()
+	sessionID := createChatSession(t, client, webURL, ws)
+	drainMessageStream(t, client, webURL, sessionID, ws)
+	time.Sleep(300 * time.Millisecond)
+
+	mu.Lock()
+	got := hits
+	mu.Unlock()
+	if got != 0 {
+		t.Fatalf("slack hits = %d, want 0", got)
+	}
+}
+
 func TestWebSlackNotify_SessionThreadAndReuse(t *testing.T) {
 	var mu sync.Mutex
 	var posts []slackPostRecord

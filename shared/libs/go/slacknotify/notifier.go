@@ -14,11 +14,12 @@ import (
 // One Slack channel is shared by all sessions; each (work_dir, session_id)
 // gets its own thread.
 type Notifier struct {
-	Client   *Client
-	Store    *Store
-	Channel  string
-	BaseURL  string // optional public origin for absolute deeplinks (no trailing slash required)
-	createMu sync.Mutex
+	Client         *Client
+	Store          *Store
+	Channel        string
+	BaseURL        string   // optional public origin for absolute deeplinks (no trailing slash required)
+	MentionUserIDs []string // Slack member IDs; empty = no mentions
+	createMu       sync.Mutex
 }
 
 // Notify implements notify.Notifier.
@@ -37,7 +38,7 @@ func (n *Notifier) Notify(ctx context.Context, ev notify.Event) error {
 	if err != nil {
 		return err
 	}
-	reply := ev.Title() + "\n" + ev.Body() + "\n" + n.sessionURL(ev)
+	reply := n.withMention(ev.Title() + "\n" + ev.Body() + "\n" + n.sessionURL(ev))
 	_, err = n.Client.PostMessage(ctx, n.Channel, reply, threadTS)
 	return err
 }
@@ -82,7 +83,26 @@ func usableThread(rec ThreadRecord, channel string) bool {
 }
 
 func (n *Notifier) parentText(ev notify.Event) string {
-	return fmt.Sprintf("Session %s\nwork_dir: %s\n%s", ev.SessionID, ev.WorkDir, n.sessionURL(ev))
+	return n.withMention(fmt.Sprintf("Session %s\nwork_dir: %s\n%s", ev.SessionID, ev.WorkDir, n.sessionURL(ev)))
+}
+
+func (n *Notifier) withMention(body string) string {
+	return mentionPrefix(n.MentionUserIDs) + body
+}
+
+func mentionPrefix(ids []string) string {
+	var parts []string
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			continue
+		}
+		parts = append(parts, "<@"+id+">")
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.Join(parts, " ") + "\n"
 }
 
 func (n *Notifier) sessionURL(ev notify.Event) string {
