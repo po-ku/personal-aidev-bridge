@@ -16,14 +16,16 @@
 ### 2.1 必須要件 (Must Have)
 
 - **REQ-M1: 設定でメンション対象ユーザーを指定できる**
-  - `settings/web.yaml`（および `settings/example/web.yaml`）に、キー **`slack_mention_user_ids`**（文字列配列）で Slack **ユーザー ID** を持てること。メンション用の設定キーはこの 1 つのみ（`@channel` / `@here` 用キーは設けない）。 — `backlog:4c7c9018-a349-4ffe-806e-6dd6d5680a13`（決着） / 設定媒体は仮 — `backlog:e47d86bc-a28f-4da0-8461-fbd71a51456b`
+  - `settings/web.yaml`（および `settings/example/web.yaml`）に、キー **`slack_mention_user_ids`**（文字列配列）で Slack **ユーザー ID** を持てること。メンション用の設定キーはこの 1 つのみ（`@channel` / `@here` 用キーは設けない）。Web UI からの編集は対象外。 — `backlog:4c7c9018-a349-4ffe-806e-6dd6d5680a13`（決着） / `backlog:e47d86bc-a28f-4da0-8461-fbd71a51456b`（決着）
+
   - 空配列または未設定のとき、現行どおりメンション無し（既存挙動を壊さない）。
   - 値は Slack のメンバー ID（例: `U012ABCDEF`）とする。表示名や `@name` 文字列は受け付けない（不正なら起動時または読み込み時にエラー／警告し、実装計画で固定）。
 
 
 - **REQ-M2: 通知本文の先頭にメンションを付与する**
   - 設定された各 ID を Slack 記法 `<@USER_ID>` に変換し、メッセージ先頭に空白区切りで付けること。
-  - 付与箇所（仮）: **親メッセージとターン返信の両方**。 — `backlog:994c6e66-3166-4536-a2f8-5f4faae5be06`
+  - 付与箇所: **親メッセージとターン返信の両方**。 — `backlog:994c6e66-3166-4536-a2f8-5f4faae5be06`（決着）
+
   - 例（返信）: `<@U111> <@U222>\nTurn completed\nSession S1: ...\nhttps://...`
 
 - **REQ-M3: 既存の Slack 有効条件・FanOut を維持する**
@@ -109,6 +111,6 @@ flowchart LR
 
 ## 6. 仮の決定・確認事項
 
-- **仮の決定**: 設定媒体は `settings/web.yaml`（＋ example）。Web UI は対象外。 — `backlog:e47d86bc-a28f-4da0-8461-fbd71a51456b`
-- **仮の決定**: メンションは親メッセージとターン返信の両方に付ける。 — `backlog:994c6e66-3166-4536-a2f8-5f4faae5be06`
+- **決定**: 設定媒体は `settings/web.yaml`（＋ example）。Web UI は対象外。 — `backlog:e47d86bc-a28f-4da0-8461-fbd71a51456b`（決着）
+- **決定**: メンションは親メッセージとターン返信の両方に付ける。 — `backlog:994c6e66-3166-4536-a2f8-5f4faae5be06`（決着）
 - **決定**: メンション設定キーは **`slack_mention_user_ids` のみ**。`@channel` / `@here` は設けない。 — `backlog:4c7c9018-a349-4ffe-806e-6dd6d5680a13`（決着）

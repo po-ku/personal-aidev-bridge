@@ -3,7 +3,7 @@
 > **Source Specification**: [003-SlackNotifyMentions.md](../ideas/003-SlackNotifyMentions.md)  
 > **前提**: `shared/libs/go/slacknotify`、`features/web` FanOut 配線、既存統合 `TestWebSlackNotify_*`  
 > **決着**: 設定キーは `slack_mention_user_ids` のみ — `backlog:4c7c9018-a349-4ffe-806e-6dd6d5680a13`  
-> **仮決定（本計画どおり実装）**: 設定媒体は `web.yaml` — `backlog:e47d86bc-a28f-4da0-8461-fbd71a51456b`；付与は親＋返信 — `backlog:994c6e66-3166-4536-a2f8-5f4faae5be06`  
+> **決着**: 設定媒体は `web.yaml` のみ — `backlog:e47d86bc-a28f-4da0-8461-fbd71a51456b`；付与は親＋返信 — `backlog:994c6e66-3166-4536-a2f8-5f4faae5be06`  
 > **本計画対象外**: REQ-MO1 Web UI、REQ-MO2 失敗時のみ、`@channel`/`@here`
 
 ## Goal Description
@@ -12,12 +12,7 @@
 
 ## User Review Required
 
-実装開始前に覆す場合のみ指示:
-
-1. メンション付与を親のみ／返信のみに変えたいか（現状案: 両方）
-2. Web UI からも編集したいか（現状案: YAML のみ）
-
-問題なければこのまま実装してよい。
+None.（URR 1 付与箇所＝両方、URR 2 設定媒体＝YAML のみ、を現状案どおり決着済み。）
 
 ## Requirement Traceability
 
