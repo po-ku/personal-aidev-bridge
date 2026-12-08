@@ -54,8 +54,7 @@
 
 - **REQ-S2: セッション選択ボタンに権限モードを表示する**
   - 一覧の各セッション選択ボタンに、そのセッションの `sandbox_mode`（表示名は `read-only` / `workspace-write` / `danger-full-access` のいずれか）を含めること。
-  - データ源（仮）: 一覧 API に `sandbox_mode` があればそれを使う。無ければ作成時に選んだモードを SPA が session id ごとに保持し、一覧描画時にマージする。リロード後も可能な範囲で復元する（例: `localStorage`）。どうしても不明なときは `unknown` と表示する。 — `backlog:b732de27-5d66-45b9-a0d1-1ad057dde639`
-  - API を拡張して返す方針に切り替える場合は、本 REQ の表示契約は維持し、保持層を薄くしてよい。
+  - データ源: 一覧 API の `sandbox_mode` を優先。無ければ作成時に選んだモードを SPA が session id ごとに `localStorage` 等で保持し一覧描画時にマージ。どうしても不明なときは `unknown`。 — `backlog:b732de27-5d66-45b9-a0d1-1ad057dde639`（決着）
 
 - **REQ-S3: セッション ID 表示を先頭 4 文字に短縮する**
   - 選択ボタン上の ID 表示は、元 ID の **先頭 4 文字**のみとすること（例: `a1b2cdef-....` → `a1b2`）。
@@ -174,7 +173,8 @@ flowchart TB
 
 ## 6. 仮の決定・確認事項
 
-- **仮の決定**: 一覧に `sandbox_mode` が無ければ SPA が保持し、不明時は `unknown`。 — `backlog:b732de27-5d66-45b9-a0d1-1ad057dde639`
+- **決定**: 一覧 API は `sandbox_mode` / `created_at` を返しうる。SPA は API の `sandbox_mode` を優先し、欠落時は create 時 localStorage マップ／`unknown`。 — `backlog:b732de27-5d66-45b9-a0d1-1ad057dde639`（決着）
+
 - **仮の決定**: 「上位 4 桁」はセッション ID 文字列の **先頭 4 文字**（16 進前提の桁数ではなく文字数）。
 - **仮の決定**: 追番はワークスペース内・作成古い順の 1 始まり。
 - **決定**: スタンドアロン時の通知オフは **確認ダイアログ必須**。キャンセルで解除しない。 — `backlog:60caeae4-65e1-422e-88e8-81bb0530f5a4`（決着）
