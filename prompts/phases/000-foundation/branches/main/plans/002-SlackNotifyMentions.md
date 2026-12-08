@@ -286,9 +286,26 @@ None.（URR 1 付与箇所＝両方、URR 2 設定媒体＝YAML のみ、を現�
 
 ### 総合判定結果
 
-（実装完了後に記入）
+**判定**: ✅ 動作確認完了
 
-**判定**: （未実施）
+#### テスト結果サマリ
+- `./scripts/process/build.sh` PASS
+- `WebSlack` 統合（Disabled / MentionsOnParentAndReply / MentionsDoNotEnableWithoutToken / SessionThreadAndReuse）PASS
+- `WebPush|WebChat` 回帰 PASS
+
+#### チェック項目の結果
+| # | チェック項目 | 結果 | 備考 |
+|---|------------|------|------|
+| 1 | スキップ | ✅ | なし |
+| 2 | 部分エラー | ✅ | なし |
+| 3 | 迂回 | ✅ | mock Slack の text `HasPrefix` で実投稿経路を確認 |
+| 4 | コンフィグ誤適用 | ✅ | `slack_mention_user_ids` あり＋token 無しで disabled |
+| 5 | 順序依存 | ✅ | specify 単独 PASS |
+| 6 | カバレッジ | ✅ | REQ-M1〜M4 を単体＋統合で固定 |
+| 7 | 外部状態 | ✅ | httptest mock のみ |
+
+#### 判定理由
+config 正規化・Notifier 先頭付与・web 配線・統合のメンション有無／無効化をすべて自動証拠で確認した。
 
 ## Documentation
 
