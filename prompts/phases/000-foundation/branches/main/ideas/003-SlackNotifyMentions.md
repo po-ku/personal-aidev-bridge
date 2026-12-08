@@ -16,9 +16,10 @@
 ### 2.1 必須要件 (Must Have)
 
 - **REQ-M1: 設定でメンション対象ユーザーを指定できる**
-  - `settings/web.yaml`（および `settings/example/web.yaml`）に、Slack **ユーザー ID** のリストを持てること。キー名（仮）: `slack_mention_user_ids`（文字列配列）。 — `backlog:e47d86bc-a28f-4da0-8461-fbd71a51456b`（設定媒体の仮決定） / `backlog:4c7c9018-a349-4ffe-806e-6dd6d5680a13`（種別の仮決定）
+  - `settings/web.yaml`（および `settings/example/web.yaml`）に、キー **`slack_mention_user_ids`**（文字列配列）で Slack **ユーザー ID** を持てること。メンション用の設定キーはこの 1 つのみ（`@channel` / `@here` 用キーは設けない）。 — `backlog:4c7c9018-a349-4ffe-806e-6dd6d5680a13`（決着） / 設定媒体は仮 — `backlog:e47d86bc-a28f-4da0-8461-fbd71a51456b`
   - 空配列または未設定のとき、現行どおりメンション無し（既存挙動を壊さない）。
   - 値は Slack のメンバー ID（例: `U012ABCDEF`）とする。表示名や `@name` 文字列は受け付けない（不正なら起動時または読み込み時にエラー／警告し、実装計画で固定）。
+
 
 - **REQ-M2: 通知本文の先頭にメンションを付与する**
   - 設定された各 ID を Slack 記法 `<@USER_ID>` に変換し、メッセージ先頭に空白区切りで付けること。
@@ -36,17 +37,16 @@
 
 ### 2.2 任意要件 (Nice to Have)
 
-- **REQ-MO1: `@channel` / `@here` フラグ**
-  - 例: `slack_mention_channel: false` / `slack_mention_here: false`。true のとき `<!channel>` / `<!here>` をプレフィックスに含める。 — `backlog:4c7c9018-a349-4ffe-806e-6dd6d5680a13`
-- **REQ-MO2: Web UI からのメンション編集**
+- **REQ-MO1: Web UI からのメンション編集**
   - SPA 設定画面。本仕様の Must 外。 — `backlog:e47d86bc-a28f-4da0-8461-fbd71a51456b`
-- **REQ-MO3: 失敗時のみメンション**
+- **REQ-MO2: 失敗時のみメンション**
   - `turn_failed` のときだけ付ける。Must の「両方常時」と排他なので、採用するなら backlog 決着後に REQ-M2 を更新する。
 
 ### 2.3 制約・対象外
 
 - Slack inbound（返信のエージェント入力化）は対象外。
 - ユーザー名解決（表示名 → ID）の Slack API 呼び出しは対象外（設定には ID を書く）。
+- `@channel` / `@here` などユーザー ID 以外のメンション種別は対象外。
 - Incoming Webhook への回帰はしない。
 - Web Push の文言・購読 UI は変更しない。
 
@@ -111,5 +111,4 @@ flowchart LR
 
 - **仮の決定**: 設定媒体は `settings/web.yaml`（＋ example）。Web UI は対象外。 — `backlog:e47d86bc-a28f-4da0-8461-fbd71a51456b`
 - **仮の決定**: メンションは親メッセージとターン返信の両方に付ける。 — `backlog:994c6e66-3166-4536-a2f8-5f4faae5be06`
-- **仮の決定**: Must は Slack ユーザー ID リストのみ。`@channel` / `@here` は任意。 — `backlog:4c7c9018-a349-4ffe-806e-6dd6d5680a13`
-- **仮の決定**: キー名は `slack_mention_user_ids`（文字列配列）。
+- **決定**: メンション設定キーは **`slack_mention_user_ids` のみ**。`@channel` / `@here` は設けない。 — `backlog:4c7c9018-a349-4ffe-806e-6dd6d5680a13`（決着）
