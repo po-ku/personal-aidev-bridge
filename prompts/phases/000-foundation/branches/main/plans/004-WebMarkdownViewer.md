@@ -706,7 +706,34 @@
 
 ### 総合判定結果
 
-（実装後に記入）
+**判定**: ⚠️ 条件付き確認完了（Mermaid の実ブラウザ描画のみ未確認）
+
+#### レッド記録（TDD）
+| 対象 | 先に書いた試験 | 失敗の理由（実装前） |
+|------|----------------|----------------------|
+| Go `internal/markdown`・`Store.Contains` | `resolve_test.go` / `list_test.go` / `handler_test.go` / `TestStore_Contains` | `undefined: List` / `ListResult` / `NewHandler` / `FileResponse`（機能がまだ無い。コンパイルで失敗） |
+| SPA 一式 | `markdownUrl` / `markdownPaths` / `api/markdown` / `MermaidBlock` / `MarkdownRenderer` / `MarkdownViewer` / `MdFileList` / `ChatView` 追加分 / `launchParams` / `App` 追加分 | `Cannot find module './markdown'` 等 TS2307、`onOpenMarkdown` が `ChatViewProps` に無い（機能がまだ無い。typecheck で失敗） |
+| 統合 `TestWebMarkdown*` | — | **レッドを実装前に取っていない**（Go 実装を先に配線したため）。統合の代わりに、同じ振る舞いを Go 単体のレッドで先に固定している |
+
+#### テスト結果サマリ
+- `./scripts/process/build.sh` PASS（Go 単体: `internal/markdown`・`internal/workspaces` を含む全 PASS、vitest 20 ファイル / 176 件 PASS、`vite build` 成功。Mermaid は `mermaid.core-*.js` ほか別チャンクに分離）
+- `integration_test.sh --categories "web" --specify "WebMarkdown|WebSkills|WebWorkspaces|WebChat|WebOpenFollow|WebSlack|WebPush"` PASS（`TestWebMarkdownGetAndList`・`TestWebMarkdownRejects`・`TestWebMarkdownBundleSplit` を含む 14 件）
+- `integration_test.sh --categories "repo,web"` は **`repo` の `TestRestartRootApps` が FAIL**（`web` は全 PASS）。本変更とは無関係の既存の環境依存（後述）
+- 事実上スキップ: 0 件（`t.Skip` なし）
+
+#### チェック項目の結果
+| # | チェック項目 | 結果 | 備考 |
+|---|------------|------|------|
+| 1 | スキップされたテスト | ✅ | なし |
+| 2 | 部分的なエラー | ⚠️ | vitest ログの `not wrapped in act(...)` は既存 App テストにも出る既存の警告。本計画で足した「list button disabled」テストは `act` で包んで解消。bin/web ログにファイル本文・絶対パスは出ていない |
+| 3 | 迂回処理による偽成功 | ✅ | 統合は実 `bin/web`・実ファイルシステム・実 symlink・Cookie 認証を通る。`pre` に包まれない Mermaid、`span.md-link-disabled` など `components` の差し替えが効いていることを DOM で確認 |
+| 4 | アダプタ・コンフィグの誤適用 | ✅ | `securityLevel: "strict"`・`theme` を `initialize` の引数で断言。バンドル分離は実ビルド成果物の中身（`mermaidAPI`）で確認 |
+| 5 | テスト間の依存・順序 | ✅ | `--specify "WebMarkdown"` 単独でも PASS（Step 8・13 で単独実行） |
+| 6 | カバレッジの妥当性 | ⚠️ | REQ-M1〜M8 と検証シナリオ 1〜7 を自動検証。ただし (a) Mermaid の実描画（シナリオ 2）は jsdom 不可のためモックのみ、(b) 読み取り中にファイルが肥大化した場合の有界読み取りは単体では未検証（計画から削除した試験） |
+| 7 | 外部システムの状態 | ⚠️ | 本ホストには LaunchAgent（`pab.agentd` / `pab.web`）が導入されており、`repo` の `TestRestartRootApps` は `ROOT` を無視して実プロセスを `launchctl kickstart` する。そのため `starts_with_stubs`/`start_failure` が FAIL し、実行の副作用として稼働中の agentd/web が再起動された（新バイナリで稼働）。本変更の差分ではなく既存スクリプトとホスト構成の相性 |
+
+#### 判定理由
+サーバ側の安全性（トラバーサル・symlink 脱出・除外・サイズ上限・未登録・未認証・メソッド）と、SPA の描画・サニタイズ・入口 3 種・チャット状態の維持は、Go 単体／実プロセス統合／vitest で自動証拠を取った。一方で、ビルド成果物の Mermaid が実ブラウザで SVG として描画されること（検証シナリオ 2、Step 14）は、この環境に Chromium 系ブラウザが無く自動化も目視もできていない。jsdom では `getBBox` 等が無く本物の mermaid を動かせないため、モックでの検証に留まる。追加確認として、実ブラウザ（iOS Safari / デスクトップ）で `flowchart LR; A-->B` と壊れた構文を含む md を 1 回開いて確認すること、および E2E 基盤を別仕様で導入することを推奨する。`TestRestartRootApps` の ROOT 無視（LaunchAgent 導入ホストで落ちる）は別件として切り出す。
 
 ## Documentation
 
