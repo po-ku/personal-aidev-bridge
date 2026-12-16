@@ -179,7 +179,40 @@ None.
 
 ### 総合判定結果
 
-（実装後に記入する）
+**判定**: ✅ 確認完了（任意要件 REQ-O1 は計画どおり未実装）
+
+#### レッド記録（TDD）
+| 対象 | 先に書いた試験 | 失敗の理由（実装前） |
+|------|----------------|----------------------|
+| `internal/markdown` 有界読み取り | `TestHandler_BoundedRead`、`TestHandler_OpenError` | `undefined: newHandlerWith`（継ぎ目がまだ無い。コンパイルで失敗） |
+| 再起動スクリプトの隔離 | 既存 3 サブテストへ `launchctl` 呼び出しの罠を追加し、`LAUNCH_AGENTS_DIR` の上書きを外した暫定版 | `starts_with_stubs`・`start_failure` が FAIL。偽 `launchctl` に `kickstart -k gui/501/pab.agentd` ほか 4 件が記録された（ホストの LaunchAgents を見てしまうため）。偽 `launchctl` を `PATH` 先頭に置いたので、実アプリには触れていない |
+| launchd 分岐 | `launchd_dry_run`、`launchd_kickstarts_both_jobs`、`launchd_job_not_running` | レッドなし。既存スクリプトの挙動を固定する特性化試験のため、書いた時点で PASS（計画で明記済み） |
+
+#### テスト結果サマリ
+- `./scripts/process/build.sh` PASS（Go 単体: `internal/markdown` を含む全 PASS、vitest 20 ファイル / 176 件）
+- `integration_test.sh --categories "repo" --specify "RestartRootApps"` PASS（6 サブテスト）
+- `integration_test.sh --categories "repo" --specify "SkillsWorkspaceClose|ReadmeOnboarding"` PASS
+- `integration_test.sh --categories "web" --specify "WebMarkdown|WebSkills|WebWorkspaces|WebChat|WebOpenFollow"` PASS（8 件。変更前と同じ）
+- 実行の前後で `pab.agentd`=17358、`pab.web`=17360 のまま（再起動されていない）
+- `t.Skip` なし
+- 変異: `tmp/` の worktree で `io.LimitReader` を外すと `TestHandler_BoundedRead` が `status = 500, want 413` で FAIL（検出できた）
+
+#### チェック項目の結果
+| # | チェック項目 | 結果 | 備考 |
+|---|------------|------|------|
+| 1 | スキップされたテスト | ✅ | なし |
+| 2 | 部分的なエラー | ✅ | 失敗ログの見落としなし |
+| 3 | 迂回処理による偽成功 | ✅ | 偽 `launchctl` は `PATH` 先頭で呼び出しを記録し、「呼ばれない」断言と「両ジョブに呼ばれる」断言の両方がある。継ぎ目の偽は `io.ReadCloser` だけで、`Resolve`・状態写像・`LimitReader`・サイズ検査は実物を通る |
+| 4 | アダプタ・コンフィグの誤適用 | ✅ | 隔離は `LAUNCH_AGENTS_DIR` と `PATH`。レッド（上書き無し）とグリーン（上書き有り）の両方を実機で確認 |
+| 5 | テスト間の依存・順序 | ⚠️→✅ | 既存の `starts_with_stubs` に **負荷依存の競合**があった（下記）。待ち合わせを入れて修正し、ビルドと vitest を同時に流す負荷下でも通ることを確認 |
+| 6 | カバレッジの妥当性 | ✅ | REQ-M1〜M3 と検証シナリオ 1〜6 を自動検証。シナリオ 1・3 の pid 確認は再現手順で手作業実施 |
+| 7 | 外部システムの状態 | ✅ | 実行で稼働中の agentd/web は再起動されない（pid 不変） |
+
+#### 実装中に分かったこと（計画との差）
+- **継ぎ目は `openFunc`**: 計画の補足どおり、仕様 §3.3 の「`Resolve` の差し替え」ではなく「ファイルを開く関数」の差し替えにした（`Resolve` の差し替えでは `LimitReader` の変異を検出できないため）。backlog `e3ca478c-ad12-42e9-9d77-bf9eb642fdd9` の履歴に追記済み。
+- **小さな振る舞いの修正**: `writeError` が `os.ErrNotExist` を 404 に写像するようにした。従来は `Resolve` 通過後〜`open` までにファイルが消えると 500 だった。`TestHandler_OpenError/not_exist` が固定している。それ以外の公開 API・応答は不変。
+- **既存試験の競合の修正**: ビルド等の負荷が高いと、スタブ web が `web_env_seen` を書く前にテストが読み、`starts_with_stubs` が落ちた（ビルドを並行させた負荷下で 3/40 回再現）。`waitForFile`（最大 5 秒のポーリング）で直し、負荷下で 50 回 + 全体 15 回 PASS を確認した。
+- **未解明の 1 件**: 実装中に `restart: exit status 1`（出力なし）で `starts_with_stubs` が 1 回だけ落ちた。同じ負荷下の再現試験（xtrace 付き 80 回を含む）では再現しなかった。前項の競合と同じ負荷が原因の可能性が高いが、確証は無い。再発したら調査する。
 
 ## Documentation
 
