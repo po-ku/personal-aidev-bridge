@@ -1,0 +1,23 @@
+{
+  "phase": "000-foundation",
+  "branch": "main",
+  "file_name": "WebMdViewer-RawHtmlPolicy",
+  "slug": "",
+  "title": "Markdown 内の生 HTML と Mermaid の扱い",
+  "state": "未確認",
+  "state_date": "2026-12-16",
+  "kind": "仮の決定",
+  "ask_to": "運営者（利用者本人）",
+  "due": "実装計画作成まで",
+  "origin": "004-WebMarkdownViewer",
+  "decision": "",
+  "problem": "agent が生成した md には任意 HTML が含まれ得る。そのまま描画すると XSS で共有トークン配下の API が叩かれる。",
+  "current_handling": "生 HTML は描画せず無効化（エスケープ表示）。mermaid は securityLevel strict で描画。リンクは http/https/相対のみ許可し javascript: 等は拒否。",
+  "options": "無効化: 安全／サニタイズして許可: 表現力が高いが実装・保守負担",
+  "questions": "",
+  "after_decision": "REQ-M5 を更新",
+  "history": "2026-12-15 仮決定として作成",
+  "created_at": "2026-12-16",
+  "updated_at": "2026-12-16",
+  "uuid": "56de374b-3bde-4467-99d7-b33a7a72555f"
+}

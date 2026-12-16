@@ -1,0 +1,23 @@
+{
+  "phase": "000-foundation",
+  "branch": "feat-skill-close",
+  "file_name": "8d12ec85-a4a9-448d-a770-23502a440ce1",
+  "slug": "",
+  "title": "policy Distill は corpus 直書きのままか、data→dump→merge→pack に揃えるか",
+  "state": "取り下げ",
+  "state_date": "2026-12-06",
+  "kind": "仮の決定",
+  "ask_to": "開発者",
+  "due": "idea 004 実装計画作成前",
+  "origin": "verify-and-specify-next（idea 002 再検証後）",
+  "decision": "一旦取り下げ。feat-skill-close の PR 準備を優先し、dump/merge・close 接続は後続で再起票する。",
+  "problem": "knowledge-database スキルの退避は distill→dump(tmp)→merge→pack(data→corpus)。現状の policy/audit Distill は data を corpus/chunk へ直書きし、Pack は corpus を読む。dump/merge は stub のまま systematize チェーンだけ通る。idea 004 で dump/merge を実体化するとき、Distill の契約を変えるか未決。",
+  "current_handling": "仮: idea 004 では Distill の corpus 直書きを維持し、dump は data を tmp/kdb/<id>/ へ出し、merge は tmp を data へ単純マージ、pack は現状どおり corpus manifest 更新とする。四段階の形に完全整合させる再配線は後続でもよい。",
+  "options": "A: Distill を data 変換のみにし Pack が data→corpus を担う（スキル準拠） / B: Distill→corpus 維持＋dump/merge は data/tmp 用に実体化（仮採用） / C: dump/merge は触らず close の systematize 指示だけ足す",
+  "questions": "systematize の dump/merge を意味あるものにする必要は今あるか。復元（unpack/restore）を同スライスに含めるか。",
+  "after_decision": "idea 004 の Must/Nice と Distill/Pack 契約を更新する。",
+  "history": "2026-12-06: verify-and-specify-next で 002 Must 充足を確認。dump/merge stub と Distill 直書きのずれを次仕様の仮決定として起票。",
+  "created_at": "2026-12-06",
+  "updated_at": "2026-12-06",
+  "uuid": "8d12ec85-a4a9-448d-a770-23502a440ce1"
+}

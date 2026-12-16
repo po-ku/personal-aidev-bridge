@@ -1,0 +1,23 @@
+{
+  "phase": "000-foundation",
+  "branch": "feat-skill-close",
+  "file_name": "613c3187-d491-4ea1-95cf-c70c6d035167",
+  "slug": "",
+  "title": "Slack 投稿先チャネルと認証トークン運用",
+  "state": "決着",
+  "state_date": "2026-12-06",
+  "kind": "確認事項",
+  "ask_to": "運営者",
+  "due": "実装着手前",
+  "origin": "003-SlackSessionThreadNotify 仕様",
+  "decision": "投稿先は全セッション共通の単一チャネル。Bot Token は環境変数 PAB_SLACK_BOT_TOKEN、チャネル ID は設定ファイル（settings/slack.yaml または web.yaml の slack セクション）に置く仮置きを採用。",
+  "problem": "投稿先チャネル（単一固定か workspace ごと）と Bot Token の保管場所・権限スコープが未確定。スレッド ts 取得には Incoming Webhook だけでは不足で chat.postMessage 相当の API トークンが必要。",
+  "current_handling": "単一チャネル ID を settings（例: settings/slack.yaml）に、Bot Token は環境変数（例: PAB_SLACK_BOT_TOKEN）に置く前提で仕様化する。スコープは chat:write 最小。",
+  "options": "A: 全セッション同一チャネル／B: work_dir ごとにチャネルマップ／C: セッション作成時にチャネル指定",
+  "questions": "投稿先は全セッション共通の1チャネルでよいか。Bot Token の環境変数名とチャネル ID の設定ファイルパスでよいか。",
+  "after_decision": "設定スキーマと README 手順を確定する",
+  "history": "2026-03-06: 仕様作成時に確認事項として登録",
+  "created_at": "2026-12-06",
+  "updated_at": "2026-12-06",
+  "uuid": "613c3187-d491-4ea1-95cf-c70c6d035167"
+}

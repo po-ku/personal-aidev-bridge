@@ -1,0 +1,23 @@
+{
+  "phase": "000-foundation",
+  "branch": "feat-skill-close",
+  "file_name": "0967f299-33d3-4146-93c1-250d3b3e7fa9",
+  "slug": "",
+  "title": "workspace-close 後の corpus 更新を main にコミットするか",
+  "state": "取り下げ",
+  "state_date": "2026-12-06",
+  "kind": "仮の決定",
+  "ask_to": "開発者",
+  "due": "idea 004 実装計画作成前",
+  "origin": "verify-and-specify-next（idea 002 再検証後）",
+  "decision": "一旦取り下げ。feat-skill-close の PR 準備を優先し、close 後 corpus commit 方針は後続で再起票する。",
+  "problem": "workspace-close は root(main) で policy upsert / audit append する。systematize すると shared/kdb/*/corpus が変わるが、現行スキルは git commit しない。未コミットのまま tt close すると知識がローカルだけに残る。",
+  "current_handling": "仮: idea 004 の workspace-close 改訂で、dirty なら systematize し、corpus 変更があれば main で git add + commit してから restart / tt close する。push は必須にしない（ユーザー指示または既存運用に任せる）。",
+  "options": "A: systematize + commit を Must（仮採用） / B: systematize のみで commit は人手 / C: close では upsert せず判断を一時メモに残し別手順で corpus 化",
+  "questions": "close のたびに知識コミットが走ってよいか。コミットメッセージの型は固定するか。",
+  "after_decision": "workspace-close スキル本文と検証シナリオを更新する。",
+  "history": "2026-12-06: verify-and-specify-next で運用ギャップとして起票。",
+  "created_at": "2026-12-06",
+  "updated_at": "2026-12-06",
+  "uuid": "0967f299-33d3-4146-93c1-250d3b3e7fa9"
+}

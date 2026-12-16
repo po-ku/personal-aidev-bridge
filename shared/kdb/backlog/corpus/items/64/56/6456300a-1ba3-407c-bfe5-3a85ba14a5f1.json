@@ -1,0 +1,23 @@
+{
+  "phase": "000-foundation",
+  "branch": "feat-skill-close",
+  "file_name": "6456300a-1ba3-407c-bfe5-3a85ba14a5f1",
+  "slug": "",
+  "title": "汎用 policy/audit 知識の KDB id と CLI 入口名",
+  "state": "決着",
+  "state_date": "2026-12-06",
+  "kind": "仮の決定",
+  "ask_to": "開発者",
+  "due": "idea 001 レビュー時",
+  "origin": "feat-skill-close create-specification（001-AuditAndPolicy）",
+  "decision": "別 KDB（id: policy / audit）。別バイナリ（bin/policy / bin/audit）。性質が異なるため単一ストアは不採用。",
+  "problem": "クローズ専用 ws-close ではなく汎用 policy/audit にするにあたり、知識DB id・バイナリ名が未確定。命名が後から変わると registry・スキル・テストが連鎖する。",
+  "current_handling": "仮: 単一 KDB（id 例: agent-decision）、レコード種別は policy と audit。CLI は 1 バイナリで policy-* と audit-* を分ける（クローズ実行は含まない）。",
+  "options": "A: 単一 KDB + 1 CLI（仮採用） / B: policy と audit を別 KDB・別 CLI / C: 別 id 名（decision / ops-policy 等）",
+  "questions": "KDB id と bin 名を何にするか。単一ストアでよいか。",
+  "after_decision": "idea 001 と後続実装計画のパス・registry・スキル参照を確定名に直す。",
+  "history": "2026-12-06: 汎用化に伴い仮決定として起票。",
+  "created_at": "2026-12-06",
+  "updated_at": "2026-12-06",
+  "uuid": "6456300a-1ba3-407c-bfe5-3a85ba14a5f1"
+}

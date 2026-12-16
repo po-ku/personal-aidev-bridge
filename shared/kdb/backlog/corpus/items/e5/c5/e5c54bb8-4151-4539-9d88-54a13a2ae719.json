@@ -1,0 +1,23 @@
+{
+  "phase": "000-foundation",
+  "branch": "main",
+  "file_name": "WebMdViewer-Scope",
+  "slug": "",
+  "title": "Web Markdown ビューアの閲覧対象範囲",
+  "state": "未確認",
+  "state_date": "2026-12-16",
+  "kind": "仮の決定",
+  "ask_to": "運営者（利用者本人）",
+  "due": "実装計画作成まで",
+  "origin": "004-WebMarkdownViewer",
+  "decision": "",
+  "problem": "Web から参照できる md の範囲が未決。登録ワークスペース配下の全 .md か、prompts/ 配下などに限るか。",
+  "current_handling": "登録済みワークスペースのルート配下の .md ファイルのみ。パス正規化後にルート外（.. や symlink 脱出）は拒否。.md 以外は不可。node_modules と .git は一覧から除外。",
+  "options": "全 .md: 利便性高い／prompts 限定: 安全だが仕様以外が読めない",
+  "questions": "チャットで生成した md 以外（README 等）も閲覧対象に含めてよいか。",
+  "after_decision": "004 仕様の REQ-M2 と実装計画を更新",
+  "history": "2026-12-15 仮決定として作成",
+  "created_at": "2026-12-16",
+  "updated_at": "2026-12-16",
+  "uuid": "e5c54bb8-4151-4539-9d88-54a13a2ae719"
+}

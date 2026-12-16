@@ -1,0 +1,23 @@
+{
+  "phase": "000-foundation",
+  "branch": "feat-skill-close",
+  "file_name": "7ea47bfe-8198-4c76-98c0-72f33d641931",
+  "slug": "",
+  "title": "ws-close audit / KDB の正式化（蒸留・pack・検索 UX）",
+  "state": "未確認",
+  "state_date": "2026-12-05",
+  "kind": "先送り",
+  "ask_to": "開発者",
+  "due": "workspace-close スキル MVP 安定後",
+  "origin": "feat-skill-close 仕様検討（create-specification）",
+  "decision": "",
+  "problem": "workspace close の判断知識と audit を本仕様で最小実装するが、知識DBとしての蒸留・corpus pack・保持期間・検索 UX の正式設計は未着手。MVP の JSONL / 最小 CLI のままでは共有・退避契約が薄い。",
+  "current_handling": "status/distill/pack 第一スライス（idea 002）は完了。idea 004 は取り下げ。検索 UX・保持期間・自動学習、および dump/merge・close 接続は後続。",
+  "options": "A: 別仕様で knowledge-database スキルに沿って正式化 / B: MVP のまま運用し必要になったら拡張",
+  "questions": "MVP 安定後に正式 KDB 化の仕様を立てるか。保持期間と Git 共有（corpus）の範囲はどこまでか。",
+  "after_decision": "決まったら ws-close の CLI/corpus 契約を仕様化し、必要なら本スキル群の参照先を更新する。",
+  "history": "2026-12-05: 仕様検討で推奨どおり本 issue は最小、正式化は別扱いと決定。\n2026-12-06: 判断・audit を ws-close 限定の知識DBではなく、汎用の policy/audit 知識として idea 001 に切り出す方針に変更。本先送りは正式 distill/pack/検索 UX として継続。\n2026-12-06: verify-and-specify-next で 000/001 Must を再検証し充足と判断。次仕様 idea 002 で status/distill/pack の薄い実体化を提案（本先送りの第一スライス）。\n2026-12-06: idea 002 の実装計画 004-PolicyAuditKdbPipeline を作成（status/distill/pack 第一スライス）。\n2026-12-06: verify-and-specify-next で idea 002 / plan 004 を再検証。Must（status/distill/pack・kdb-track dirty・systematize 経由の退避）充足。残りは dump/merge 実体・close 後の systematize 接続、および検索 UX・保持期間・audit→policy 自動生成。\n2026-12-06: idea 004（dump/merge・close 接続）を一旦取り下げ。PR 準備を優先。検索 UX 等の残りは本先送りのまま。",
+  "created_at": "2026-12-05",
+  "updated_at": "2026-12-06",
+  "uuid": "7ea47bfe-8198-4c76-98c0-72f33d641931"
+}

@@ -1,0 +1,23 @@
+{
+  "phase": "000-foundation",
+  "branch": "feat-skill-close",
+  "file_name": "547a913c-a03c-4e80-b727-4e8dffa42d7f",
+  "slug": "",
+  "title": "audit corpus pack を policy と同 MVP に含めるか",
+  "state": "決着",
+  "state_date": "2026-12-06",
+  "kind": "仮の決定",
+  "ask_to": "開発者",
+  "due": "idea 002 実装計画作成前",
+  "origin": "verify-and-specify-next（feat-skill-close）",
+  "decision": "B 採用: idea 002 / plan 004 で policy と audit の薄い distill/pack を同梱済み。verify-and-specify-next（2026-12-06）で再検証し Must 充足。",
+  "problem": "policy の upsert は data のみに残り、status が stub のため pre-sync が dirty を検知できない。audit も data/jsonl のみ。policy の status/distill/pack を先に実体化するとして、audit の corpus pack を同仕様に含めるか未決。",
+  "current_handling": "仮: idea 002 では policy を Must、audit は status の dirty 検知＋薄い pack を Must とし、検索 UX は引き続き先送り 7ea47bfe に残す。",
+  "options": "A: policy のみ実体化し audit pack は後続 / B: policy+audit とも薄い pack を同仕様 / C: audit は status のみ（pack なし）",
+  "questions": "audit の事実ログを Git corpus で共有する必要は今あるか。個人機ローカルだけでよいか。",
+  "after_decision": "idea 002 の Must/Nice を更新し、必要なら 7ea47bfe の残課題を狭める。",
+  "history": "2026-12-06: verify-and-specify-next で仮決定 B 寄りで仕様起票。\n2026-12-06: 実装計画 004 は仮決定 B（audit pack 同梱）で User Review Required=None として進行。",
+  "created_at": "2026-12-06",
+  "updated_at": "2026-12-06",
+  "uuid": "547a913c-a03c-4e80-b727-4e8dffa42d7f"
+}

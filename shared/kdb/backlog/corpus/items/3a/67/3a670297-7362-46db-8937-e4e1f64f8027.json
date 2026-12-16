@@ -1,0 +1,23 @@
+{
+  "phase": "000-foundation",
+  "branch": "main",
+  "file_name": "WebMdViewer-MermaidBundle",
+  "slug": "",
+  "title": "Markdown/Mermaid ライブラリの配信方法",
+  "state": "未確認",
+  "state_date": "2026-12-16",
+  "kind": "仮の決定",
+  "ask_to": "運営者（利用者本人）",
+  "due": "実装計画作成まで",
+  "origin": "004-WebMarkdownViewer",
+  "decision": "",
+  "problem": "mermaid は巨大でバンドルサイズ・初期表示に影響する。CDN 利用は Tailscale 閉域前提と相性が悪い。",
+  "current_handling": "CDN は使わず npm 依存として同梱（dist に含める）。mermaid は md ビューア表示時のみ動的 import で遅延ロードし、チャット画面の初期ロードを増やさない。",
+  "options": "同梱+遅延ロード: 閉域で動く／CDN: 軽いが外部依存",
+  "questions": "",
+  "after_decision": "実装計画のライブラリ選定を確定",
+  "history": "2026-12-15 仮決定として作成",
+  "created_at": "2026-12-16",
+  "updated_at": "2026-12-16",
+  "uuid": "3a670297-7362-46db-8937-e4e1f64f8027"
+}

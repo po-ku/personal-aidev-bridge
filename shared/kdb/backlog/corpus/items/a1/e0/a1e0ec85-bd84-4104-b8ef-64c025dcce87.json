@@ -1,0 +1,23 @@
+{
+  "phase": "000-foundation",
+  "branch": "feat-skill-close",
+  "file_name": "a1e0ec85-bd84-4104-b8ef-64c025dcce87",
+  "slug": "",
+  "title": "Slack outbound の配置（shared vs features/slack）",
+  "state": "未確認",
+  "state_date": "2026-12-06",
+  "kind": "仮の決定",
+  "ask_to": "運営者",
+  "due": "実装計画作成時",
+  "origin": "003-SlackSessionThreadNotify 仕様",
+  "decision": "",
+  "problem": "feature 間 import 禁止のため、ターン完了トリガが features/web にある現状で SlackNotifier を features/slack に置くと web から直接呼べない。",
+  "current_handling": "本仕様では shared/libs/go に Slack Notifier（+ FanOut）を置き web から配線する。features/slack は inbound Bot 用に予約のまま残す。",
+  "options": "A: shared に outbound 実装＋web 配線（仮採用）／B: bin/slack が agentd SSE を独自購読／C: 通知トリガを agentd へ移し両 feature が購読",
+  "questions": "outbound を shared に置く仮採用でよいか。将来 inbound と同居させるなら features/slack へ寄せるタイミングはいつか。",
+  "after_decision": "仕様 003 の実現方針とモジュール配置を更新する",
+  "history": "2026-03-06: 仕様作成時に仮決定として登録",
+  "created_at": "2026-12-06",
+  "updated_at": "2026-12-06",
+  "uuid": "a1e0ec85-bd84-4104-b8ef-64c025dcce87"
+}
