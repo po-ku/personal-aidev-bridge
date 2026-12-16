@@ -1,6 +1,7 @@
 package cursor
 
 import (
+	"os"
 	"os/exec"
 
 	"github.com/axsh/arctic-tern/shared/libs/go/codingagent"
@@ -13,7 +14,13 @@ func init() {
 	codingagent.Register(agentName, func(cfg *codingagent.AdapterConfig) (codingagent.CodingAgent, error) {
 		path, ok := lookupCLI()
 		if !ok {
-			return nil, nil // Cursor CLI not installed: skip silently (arctic-tern contract)
+			// Skip registration (arctic-tern contract), but leave a trace: otherwise the only
+			// symptom is "unknown agent: cursor" from POST /api/v1/sessions.
+			if cfg != nil && cfg.Logger != nil {
+				cfg.Logger.Warn("cursor agent not registered: neither \"agent\" nor \"cursor-agent\" found on PATH",
+					"path", os.Getenv("PATH"))
+			}
+			return nil, nil
 		}
 		return New(cfg, path), nil
 	})

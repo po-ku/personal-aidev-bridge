@@ -20,6 +20,30 @@ if [[ -f "$TMP/web.yaml" ]]; then
   web_config="$TMP/web.yaml"
 fi
 
+# When LaunchAgents are installed (install_launchagents.sh), launchd owns the processes:
+# restart through it instead of spawning a second copy that would fight for the ports.
+LAUNCH_AGENTS_DIR="${LAUNCH_AGENTS_DIR:-$HOME/Library/LaunchAgents}"
+if [[ -f "$LAUNCH_AGENTS_DIR/pab.agentd.plist" && -f "$LAUNCH_AGENTS_DIR/pab.web.plist" ]]; then
+  DOMAIN="gui/$(id -u)"
+  if [[ "$DRY_RUN" == true ]]; then
+    echo "dry-run: launchctl kickstart -k $DOMAIN/pab.agentd"
+    echo "dry-run: launchctl kickstart -k $DOMAIN/pab.web"
+    exit 0
+  fi
+  launchctl kickstart -k "$DOMAIN/pab.agentd"
+  launchctl kickstart -k "$DOMAIN/pab.web"
+  sleep 1
+  job_pid() { launchctl list "$1" 2>/dev/null | awk -F' = ' '/"PID"/ {gsub(/;/, "", $2); print $2}'; }
+  AGENTD_PID="$(job_pid pab.agentd)"
+  WEB_PID="$(job_pid pab.web)"
+  if [[ -z "$AGENTD_PID" || -z "$WEB_PID" ]]; then
+    echo "{\"ok\":false,\"error\":\"launchd job not running\",\"agentd_pid\":\"${AGENTD_PID}\",\"web_pid\":\"${WEB_PID}\"}" >&2
+    exit 1
+  fi
+  echo "{\"ok\":true,\"agentd_pid\":$AGENTD_PID,\"web_pid\":$WEB_PID}"
+  exit 0
+fi
+
 if [[ "$DRY_RUN" == true ]]; then
   echo "dry-run: stop agentd/web if pid files exist under $TMP"
   echo "dry-run: start $BIN/agentd -config $agentd_config (pid $TMP/agentd.pid, log $TMP/agentd.log)"
