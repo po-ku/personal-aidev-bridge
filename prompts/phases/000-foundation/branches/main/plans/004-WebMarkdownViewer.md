@@ -706,7 +706,7 @@
 
 ### 総合判定結果
 
-**判定**: ⚠️ 条件付き確認完了（Mermaid の実ブラウザ描画のみ未確認）
+**判定**: ⚠️ 条件付き確認完了（Mermaid の実ブラウザ描画は 2026-12-15 に利用者が実機で確認済み。残る条件は、既存の `TestRestartRootApps` の環境依存と、有界読み取りの試験が無いことの 2 点で、仕様 005 で扱う）
 
 #### レッド記録（TDD）
 | 対象 | 先に書いた試験 | 失敗の理由（実装前） |
@@ -729,11 +729,16 @@
 | 3 | 迂回処理による偽成功 | ✅ | 統合は実 `bin/web`・実ファイルシステム・実 symlink・Cookie 認証を通る。`pre` に包まれない Mermaid、`span.md-link-disabled` など `components` の差し替えが効いていることを DOM で確認 |
 | 4 | アダプタ・コンフィグの誤適用 | ✅ | `securityLevel: "strict"`・`theme` を `initialize` の引数で断言。バンドル分離は実ビルド成果物の中身（`mermaidAPI`）で確認 |
 | 5 | テスト間の依存・順序 | ✅ | `--specify "WebMarkdown"` 単独でも PASS（Step 8・13 で単独実行） |
-| 6 | カバレッジの妥当性 | ⚠️ | REQ-M1〜M8 と検証シナリオ 1〜7 を自動検証。ただし (a) Mermaid の実描画（シナリオ 2）は jsdom 不可のためモックのみ、(b) 読み取り中にファイルが肥大化した場合の有界読み取りは単体では未検証（計画から削除した試験） |
+| 6 | カバレッジの妥当性 | ⚠️ | REQ-M1〜M8 と検証シナリオ 1〜7 を自動検証。ただし (a) Mermaid の実描画（シナリオ 2）は jsdom ではモックのみ（実描画は利用者が実機で確認済み。下の追記を参照）、(b) 読み取り中にファイルが肥大化した場合の有界読み取りは単体では未検証（計画から削除した試験） |
 | 7 | 外部システムの状態 | ⚠️ | 本ホストには LaunchAgent（`pab.agentd` / `pab.web`）が導入されており、`repo` の `TestRestartRootApps` は `ROOT` を無視して実プロセスを `launchctl kickstart` する。そのため `starts_with_stubs`/`start_failure` が FAIL し、実行の副作用として稼働中の agentd/web が再起動された（新バイナリで稼働）。本変更の差分ではなく既存スクリプトとホスト構成の相性 |
 
 #### 判定理由
-サーバ側の安全性（トラバーサル・symlink 脱出・除外・サイズ上限・未登録・未認証・メソッド）と、SPA の描画・サニタイズ・入口 3 種・チャット状態の維持は、Go 単体／実プロセス統合／vitest で自動証拠を取った。一方で、ビルド成果物の Mermaid が実ブラウザで SVG として描画されること（検証シナリオ 2、Step 14）は、この環境に Chromium 系ブラウザが無く自動化も目視もできていない。jsdom では `getBBox` 等が無く本物の mermaid を動かせないため、モックでの検証に留まる。追加確認として、実ブラウザ（iOS Safari / デスクトップ）で `flowchart LR; A-->B` と壊れた構文を含む md を 1 回開いて確認すること、および E2E 基盤を別仕様で導入することを推奨する。`TestRestartRootApps` の ROOT 無視（LaunchAgent 導入ホストで落ちる）は別件として切り出す。
+サーバ側の安全性（トラバーサル・symlink 脱出・除外・サイズ上限・未登録・未認証・メソッド）と、SPA の描画・サニタイズ・入口 3 種・チャット状態の維持は、Go 単体／実プロセス統合／vitest で自動証拠を取った。実装完了時点では、ビルド成果物の Mermaid が実ブラウザで SVG として描画されること（検証シナリオ 2、Step 14）は、この環境に Chromium 系ブラウザが無く自動化も目視もできておらず、jsdom では `getBBox` 等が無いためモックでの検証に留まっていた。`TestRestartRootApps` の ROOT 無視（LaunchAgent 導入ホストで落ちる）は別件として切り出す。
+
+#### 追記（2026-12-15・確かめ後の更新）
+- **Mermaid の実描画**: 利用者が実機のブラウザで、Mermaid が図として描画されることを確認した（検証シナリオ 2 / Step 14 の目視確認が取れた）。これにより、判定の条件のうち「Mermaid の実ブラウザ描画が未確認」は解消した。E2E 基盤の別仕様化は引き続き推奨する（自動の回帰としては未整備）。
+- **自分で再確認した結果**: `build.sh`（vitest 20 ファイル / 176 件）と、`integration_test.sh --categories "web" --specify "WebMarkdown|WebSkills|WebWorkspaces|WebChat|WebOpenFollow"` が通ることを再確認した。変異（ルート外判定の削除、実体パスでの再検査の削除、サイズ上限のずらし、URL 変換の素通し）で試験が落ちることも確認した。一方、`io.LimitReader` を外しても全試験が通る（変異が生き残る）ことを確認した。
+- **残る条件**: 上の 2 点（`TestRestartRootApps` の環境依存、有界読み取りの試験不足）。いずれも仕様 005-HermeticTestsAndBoundedRead で扱う。
 
 ## Documentation
 
