@@ -318,4 +318,50 @@ describe("ChatView", () => {
       expect(screen.queryByTestId("skill-suggest")).not.toBeInTheDocument();
     });
   });
+
+  describe("markdown path links", () => {
+    function renderWithMessages(messages: ChatMessage[], onOpenMarkdown?: (p: string) => void, workDir = "/ws-a") {
+      return render(
+        <ChatView
+          session={sampleSession}
+          workDir={workDir}
+          messages={messages}
+          streaming={false}
+          error={null}
+          usage={null}
+          onSend={vi.fn()}
+          onCancel={vi.fn()}
+          onOpenMarkdown={onOpenMarkdown}
+        />,
+      );
+    }
+
+    it("links md paths in assistant messages and opens them on click", () => {
+      const onOpen = vi.fn();
+      renderWithMessages([{ id: "1", role: "assistant", content: "仕様は docs/a.md にあります" }], onOpen);
+      const links = screen.getAllByTestId("md-path-link");
+      expect(links).toHaveLength(1);
+      expect(links[0]).toHaveTextContent("docs/a.md");
+      expect(screen.getByTestId("chat-message-body").textContent).toBe("仕様は docs/a.md にあります");
+      fireEvent.click(links[0]);
+      expect(onOpen).toHaveBeenCalledWith("docs/a.md");
+    });
+
+    it("does not link md paths in user messages", () => {
+      renderWithMessages([{ id: "1", role: "user", content: "docs/a.md を読んで" }], vi.fn());
+      expect(screen.queryByTestId("md-path-link")).not.toBeInTheDocument();
+    });
+
+    it("does not link when onOpenMarkdown is not provided", () => {
+      renderWithMessages([{ id: "1", role: "assistant", content: "docs/a.md" }]);
+      expect(screen.queryByTestId("md-path-link")).not.toBeInTheDocument();
+    });
+
+    it("converts absolute workspace paths to relative ones", () => {
+      const onOpen = vi.fn();
+      renderWithMessages([{ id: "1", role: "assistant", content: "see /ws-a/docs/a.md" }], onOpen);
+      fireEvent.click(screen.getByTestId("md-path-link"));
+      expect(onOpen).toHaveBeenCalledWith("docs/a.md");
+    });
+  });
 });

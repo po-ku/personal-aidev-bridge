@@ -16,6 +16,7 @@ import {
 } from "./api/sessions";
 import { addWorkspace, listWorkspaces, removeWorkspace, Workspace } from "./api/workspaces";
 import { ChatView } from "./components/ChatView";
+import { MarkdownOverlay, ViewerState } from "./components/MarkdownOverlay";
 import { NewSessionForm } from "./components/NewSessionForm";
 import { computeContextUsage } from "./contextUsage";
 import { clearLaunchParamsFromHistory, parseLaunchParams } from "./launchParams";
@@ -73,6 +74,7 @@ export function App() {
   const [pushError, setPushError] = useState<string | null>(null);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [navOpen, setNavOpen] = useState(false);
+  const [viewer, setViewer] = useState<ViewerState>({ kind: "closed" });
 
   const activeWorkDirRef = useRef("");
   const abortRef = useRef<AbortController | null>(null);
@@ -125,7 +127,7 @@ export function App() {
     }
 
     async function applyLaunchParams(registered: Workspace[]) {
-      const { workDir, sessionId } = parseLaunchParams(window.location.search);
+      const { workDir, sessionId, markdown } = parseLaunchParams(window.location.search);
       if (!workDir) {
         return;
       }
@@ -137,6 +139,10 @@ export function App() {
         }
         return;
       }
+      // Open the viewer before listing sessions so markdown stays readable when agentd is down.
+      setViewer(
+        markdown ? { kind: "file", workDir, path: markdown, fromList: false } : { kind: "closed" },
+      );
       setInputWorkDir(workDir);
       activeWorkDirRef.current = workDir;
       abortRef.current?.abort();
@@ -734,6 +740,23 @@ export function App() {
           </section>
         )}
 
+        <section aria-label="Markdown">
+          <button
+            type="button"
+            data-testid="md-list-open"
+            disabled={state.kind !== "ready"}
+            onClick={() => {
+              if (state.kind !== "ready") {
+                return;
+              }
+              setNavOpen(false);
+              setViewer({ kind: "list", workDir: state.workDir });
+            }}
+          >
+            Markdown 一覧
+          </button>
+        </section>
+
         <section aria-label="登録済みワークスペース">
           {workspaces.length > 0 && (
             <ul>
@@ -833,8 +856,17 @@ export function App() {
           usage={usage}
           onSend={(text) => void handleSendMessage(text)}
           onCancel={() => void handleCancelTurn()}
+          onOpenMarkdown={(path) =>
+            setViewer({ kind: "file", workDir: state.workDir, path, fromList: false })
+          }
         />
       )}
+
+      <MarkdownOverlay
+        viewer={viewer}
+        setViewer={setViewer}
+        onUnauthorized={() => setState({ kind: "login" })}
+      />
 
       <div id="page-bottom" />
     </main>

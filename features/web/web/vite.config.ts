@@ -6,6 +6,9 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    // Mermaid is lazy-loaded as separate (large) chunks; the initial bundle split is
+    // verified by the web integration test, so the generic size warning is noise.
+    chunkSizeWarningLimit: 4000,
   },
   test: {
     globals: true,

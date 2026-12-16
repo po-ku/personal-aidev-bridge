@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, discardSession, listSessions, SessionInfo } from "./api/client";
 import { disableBrowserPush, enableBrowserPush, getVapidConfig } from "./api/push";
@@ -11,6 +11,7 @@ import {
   StreamEvent,
   StreamHandlers,
 } from "./api/sessions";
+import { getMarkdown, listMarkdownFiles } from "./api/markdown";
 import { addWorkspace, listWorkspaces, removeWorkspace } from "./api/workspaces";
 import { App } from "./App";
 import { hasPushSubscription, isStandalone } from "./pushEnv";
@@ -50,6 +51,15 @@ vi.mock("./api/skills", () => ({
   listSkills: vi.fn().mockResolvedValue([]),
 }));
 
+vi.mock("./api/markdown", () => ({
+  listMarkdownFiles: vi.fn(),
+  getMarkdown: vi.fn(),
+}));
+
+vi.mock("mermaid", () => ({
+  default: { initialize: vi.fn(), render: vi.fn() },
+}));
+
 function asHandlers(handlers: ((ev: StreamEvent) => void) | StreamHandlers): StreamHandlers {
   return typeof handlers === "function" ? { onEvent: handlers } : handlers;
 }
@@ -69,6 +79,8 @@ vi.mock("./pushEnv", () => ({
   hasPushSubscription: vi.fn(async () => false),
 }));
 
+const listMarkdownFilesMock = vi.mocked(listMarkdownFiles);
+const getMarkdownMock = vi.mocked(getMarkdown);
 const listSessionsMock = vi.mocked(listSessions);
 const discardSessionMock = vi.mocked(discardSession);
 const createSessionMock = vi.mocked(createSession);
@@ -134,6 +146,8 @@ describe("App", () => {
     // Idle sessions have no active turn; open-path follow ends quietly with 409.
     followMessageStreamMock.mockRejectedValue(new ApiError(409, "no active turn"));
     getVapidConfigMock.mockResolvedValue({ enabled: false });
+    listMarkdownFilesMock.mockResolvedValue({ files: [], truncated: false });
+    getMarkdownMock.mockResolvedValue({ path: "x.md", content: "", size: 0, mod_time: "2026-01-01T00:00:00Z" });
     window.history.replaceState({}, "", "/");
   });
 
@@ -811,5 +825,154 @@ describe("App", () => {
     expect(await screen.findByTestId("launch-error")).toHaveTextContent("未登録のワークスペースです");
     expect(listSessionsMock).not.toHaveBeenCalled();
     expect(screen.queryByTestId("chat-messages")).not.toBeInTheDocument();
+  });
+
+  describe("markdown viewer", () => {
+    const sampleDoc = {
+      path: "docs/sample.md",
+      content: "# Sample Title\n\n| a | b |\n|---|---|\n| 1 | 2 |\n",
+      size: 40,
+      mod_time: "2026-01-01T00:00:00Z",
+    };
+
+    it("opens the markdown list from the nav menu and renders a selected file", async () => {
+      listMarkdownFilesMock.mockResolvedValue({
+        files: [{ path: "docs/sample.md", size: 40, mod_time: "2026-01-01T00:00:00Z" }],
+        truncated: false,
+      });
+      getMarkdownMock.mockResolvedValue(sampleDoc);
+      render(<App />);
+      await switchWorkspace("/ws-a");
+      await waitFor(() => expect(screen.getByTestId("md-list-open")).toBeEnabled());
+
+      fireEvent.click(screen.getByTestId("md-list-open"));
+      expect(await screen.findByTestId("md-viewer")).toBeInTheDocument();
+      expect(listMarkdownFilesMock).toHaveBeenCalledWith("/ws-a");
+      expect(screen.getByTestId("nav-menu-toggle")).toHaveAttribute("aria-expanded", "false");
+
+      fireEvent.click(await screen.findByTestId("md-file-item"));
+      expect(await screen.findByTestId("md-rendered")).toBeInTheDocument();
+      expect(getMarkdownMock).toHaveBeenCalledWith("/ws-a", "docs/sample.md");
+      const viewer = screen.getByTestId("md-viewer");
+      expect(viewer.querySelector("h1")?.textContent).toBe("Sample Title");
+      expect(viewer.querySelector("table")).not.toBeNull();
+    });
+
+    it("disables the list button until a workspace is ready", async () => {
+      render(<App />);
+      await act(async () => {});
+      openNavMenu();
+      expect(screen.getByTestId("md-list-open")).toBeDisabled();
+    });
+
+    it("goes back to the list only when the file was opened from the list", async () => {
+      listMarkdownFilesMock.mockResolvedValue({
+        files: [{ path: "docs/sample.md", size: 40, mod_time: "2026-01-01T00:00:00Z" }],
+        truncated: false,
+      });
+      getMarkdownMock.mockResolvedValue(sampleDoc);
+      render(<App />);
+      await switchWorkspace("/ws-a");
+      await waitFor(() => expect(screen.getByTestId("md-list-open")).toBeEnabled());
+      fireEvent.click(screen.getByTestId("md-list-open"));
+      fireEvent.click(await screen.findByTestId("md-file-item"));
+      await screen.findByTestId("md-rendered");
+
+      fireEvent.click(screen.getByTestId("md-viewer-back"));
+      expect(await screen.findByTestId("md-file-list")).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId("md-list-close"));
+      expect(screen.queryByTestId("md-viewer")).not.toBeInTheDocument();
+    });
+
+    it("opens from an assistant md path and keeps the chat state when closed", async () => {
+      window.history.replaceState({}, "", "/?work_dir=%2Fws-a&session=S1");
+      listWorkspacesMock.mockResolvedValue([{ name: "proj-a", path: "/ws-a" }]);
+      listSessionsMock.mockResolvedValue([
+        { id: "S1", agent_name: "cursor", status: "active", work_dir: "/ws-a" },
+      ]);
+      getSessionHistoryMock.mockResolvedValue([
+        { id: "h1", role: "assistant", content: "仕様は docs/sample.md にあります" },
+      ]);
+      getMarkdownMock.mockResolvedValue(sampleDoc);
+
+      render(<App />);
+      const link = await screen.findByTestId("md-path-link");
+      const input = screen.getByTestId("chat-input") as HTMLTextAreaElement;
+      await waitFor(() => expect(input).toBeEnabled());
+      fireEvent.change(input, { target: { value: "draft message" } });
+      const historyCalls = getSessionHistoryMock.mock.calls.length;
+
+      fireEvent.click(link);
+      expect(await screen.findByTestId("md-rendered")).toBeInTheDocument();
+      expect(getMarkdownMock).toHaveBeenCalledWith("/ws-a", "docs/sample.md");
+      expect(screen.queryByTestId("md-viewer-back")).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId("md-viewer-close"));
+      expect(screen.queryByTestId("md-viewer")).not.toBeInTheDocument();
+      expect((screen.getByTestId("chat-input") as HTMLTextAreaElement).value).toBe("draft message");
+      expect(getSessionHistoryMock.mock.calls.length).toBe(historyCalls);
+
+      // Escape also closes the viewer.
+      fireEvent.click(screen.getByTestId("md-path-link"));
+      expect(await screen.findByTestId("md-viewer")).toBeInTheDocument();
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(screen.queryByTestId("md-viewer")).not.toBeInTheDocument();
+      expect((screen.getByTestId("chat-input") as HTMLTextAreaElement).value).toBe("draft message");
+    });
+
+    it("opens the viewer from a deep link and clears the query", async () => {
+      window.history.replaceState({}, "", "/?work_dir=%2Fws-a&md=docs%2Fsample.md");
+      listWorkspacesMock.mockResolvedValue([{ name: "proj-a", path: "/ws-a" }]);
+      getMarkdownMock.mockResolvedValue(sampleDoc);
+
+      render(<App />);
+      expect(await screen.findByTestId("md-rendered")).toBeInTheDocument();
+      expect(getMarkdownMock).toHaveBeenCalledWith("/ws-a", "docs/sample.md");
+      await waitFor(() => expect(window.location.search).toBe(""));
+    });
+
+    it("opens the viewer from a deep link even when listing sessions fails", async () => {
+      window.history.replaceState({}, "", "/?work_dir=%2Fws-a&md=docs%2Fsample.md");
+      listWorkspacesMock.mockResolvedValue([{ name: "proj-a", path: "/ws-a" }]);
+      listSessionsMock.mockRejectedValue(new Error("agentd down"));
+      getMarkdownMock.mockResolvedValue(sampleDoc);
+
+      render(<App />);
+      expect(await screen.findByTestId("md-rendered")).toBeInTheDocument();
+    });
+
+    it("opens both the chat and the viewer when session and md are given", async () => {
+      window.history.replaceState({}, "", "/?work_dir=%2Fws-a&session=S1&md=docs%2Fsample.md");
+      listWorkspacesMock.mockResolvedValue([{ name: "proj-a", path: "/ws-a" }]);
+      listSessionsMock.mockResolvedValue([
+        { id: "S1", agent_name: "cursor", status: "active", work_dir: "/ws-a" },
+      ]);
+      getSessionHistoryMock.mockResolvedValue([{ id: "h1", role: "user", content: "hello history" }]);
+      getMarkdownMock.mockResolvedValue(sampleDoc);
+
+      render(<App />);
+      expect(await screen.findByTestId("md-rendered")).toBeInTheDocument();
+      expect(await screen.findByText("hello history")).toBeInTheDocument();
+    });
+
+    it("does not open the viewer for an unregistered work_dir", async () => {
+      window.history.replaceState({}, "", "/?work_dir=%2Fws-unknown&md=docs%2Fsample.md");
+      listWorkspacesMock.mockResolvedValue([{ name: "proj-a", path: "/ws-a" }]);
+
+      render(<App />);
+      openNavMenu();
+      expect(await screen.findByTestId("launch-error")).toHaveTextContent("未登録のワークスペースです");
+      expect(screen.queryByTestId("md-viewer")).not.toBeInTheDocument();
+      expect(getMarkdownMock).not.toHaveBeenCalled();
+    });
+
+    it("shows the login screen when the viewer gets 401", async () => {
+      window.history.replaceState({}, "", "/?work_dir=%2Fws-a&md=docs%2Fsample.md");
+      listWorkspacesMock.mockResolvedValue([{ name: "proj-a", path: "/ws-a" }]);
+      getMarkdownMock.mockRejectedValue(new ApiError(401, "unauthorized"));
+
+      render(<App />);
+      expect(await screen.findByRole("heading", { name: "ログイン" })).toBeInTheDocument();
+    });
   });
 });

@@ -3,6 +3,7 @@ import { SessionInfo } from "../api/client";
 import { listSkills, SkillInfo } from "../api/skills";
 import { ChatMessage, TokenUsage } from "../api/sessions";
 import { computeContextUsage, formatContextUsage } from "../contextUsage";
+import { MessageBody } from "./MessageBody";
 
 export type ChatViewProps = {
   session: SessionInfo;
@@ -13,6 +14,7 @@ export type ChatViewProps = {
   usage: TokenUsage | null;
   onSend: (text: string) => void;
   onCancel: () => void;
+  onOpenMarkdown?: (path: string) => void;
 };
 
 function lineAtCaret(text: string, caret: number): { line: string; lineStart: number; lineEnd: number } {
@@ -32,6 +34,7 @@ export function ChatView({
   usage,
   onSend,
   onCancel,
+  onOpenMarkdown,
 }: ChatViewProps) {
   const [input, setInput] = useState("");
   const [caret, setCaret] = useState(0);
@@ -132,7 +135,12 @@ export function ChatView({
           <article key={m.id} data-role={m.role}>
             <strong>{m.role === "user" ? "あなた" : "アシスタント"}</strong>
             <p className="chat-message-body" data-testid="chat-message-body">
-              {m.content}
+              <MessageBody
+                content={m.content}
+                workDir={workDir}
+                linkify={m.role === "assistant"}
+                onOpenMarkdown={onOpenMarkdown}
+              />
             </p>
             {m.tools && m.tools.length > 0 && (
               <details data-testid="tool-history" className="tool-history">

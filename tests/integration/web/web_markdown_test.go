@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -231,5 +232,61 @@ func TestWebMarkdownRejects(t *testing.T) {
 	post.Body.Close()
 	if post.StatusCode != http.StatusMethodNotAllowed {
 		t.Fatalf("POST status = %d, want 405", post.StatusCode)
+	}
+}
+
+// TestWebMarkdownBundleSplit verifies REQ-M8: mermaid is shipped inside the build
+// (no CDN) but only as lazily loaded chunks, never in the entry bundle.
+func TestWebMarkdownBundleSplit(t *testing.T) {
+	distDir := filepath.Join("..", "..", "..", "features", "web", "web", "dist")
+	indexHTML, err := os.ReadFile(filepath.Join(distDir, "index.html"))
+	if err != nil {
+		t.Fatalf("frontend not built: run scripts/process/build.sh first (%v)", err)
+	}
+	html := string(indexHTML)
+
+	// No external (CDN) scripts or stylesheets.
+	for _, m := range regexp.MustCompile(`(?:src|href)="(https?:)?//[^"]+"`).FindAllString(html, -1) {
+		t.Fatalf("index.html references an external resource: %s", m)
+	}
+
+	entryRe := regexp.MustCompile(`<script[^>]+type="module"[^>]+src="/(assets/[^"]+\.js)"`)
+	m := entryRe.FindStringSubmatch(html)
+	if m == nil {
+		t.Fatalf("entry module script not found in index.html:\n%s", html)
+	}
+	entryRel := m[1]
+	entry, err := os.ReadFile(filepath.Join(distDir, filepath.FromSlash(entryRel)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// "mermaidAPI" is a property of mermaid's core module (checked against the real
+	// build output); it does not occur in this app's own code.
+	const marker = "mermaidAPI"
+	if strings.Contains(string(entry), marker) {
+		t.Fatalf("entry bundle %s contains mermaid core (%q); it must be lazy-loaded", entryRel, marker)
+	}
+
+	chunks, err := filepath.Glob(filepath.Join(distDir, "assets", "*.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := ""
+	for _, c := range chunks {
+		if filepath.ToSlash(c) == filepath.ToSlash(filepath.Join(distDir, filepath.FromSlash(entryRel))) {
+			continue
+		}
+		b, err := os.ReadFile(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), marker) {
+			found = filepath.Base(c)
+			break
+		}
+	}
+	if found == "" {
+		t.Fatalf("mermaid core (%q) not found in any separate chunk of %d JS files", marker, len(chunks))
 	}
 }
