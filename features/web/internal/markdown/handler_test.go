@@ -3,9 +3,11 @@ package markdown
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -162,5 +164,74 @@ func TestHandler_RegistryError(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), "boom") {
 		t.Fatalf("internal error text leaked: %q", rec.Body.String())
+	}
+}
+
+var errEndless = errors.New("endless reader hit its hard stop")
+
+// endlessReader yields 'a' forever and fails once it has produced limit bytes,
+// so an unbounded io.ReadAll ends with an error instead of exhausting memory.
+type endlessReader struct {
+	read  int64
+	limit int64
+}
+
+func (r *endlessReader) Read(p []byte) (int, error) {
+	if r.read >= r.limit {
+		return 0, errEndless
+	}
+	n := int64(len(p))
+	if remaining := r.limit - r.read; n > remaining {
+		n = remaining
+	}
+	for i := int64(0); i < n; i++ {
+		p[i] = 'a'
+	}
+	r.read += n
+	return int(n), nil
+}
+
+func (r *endlessReader) Close() error { return nil }
+
+// A file that grows after Resolve must be read only up to MaxFileBytes+1 bytes.
+func TestHandler_BoundedRead(t *testing.T) {
+	root, _ := newRoot(t)
+	er := &endlessReader{limit: MaxFileBytes * 4}
+	h := newHandlerWith(func(string) (bool, error) { return true, nil },
+		func(string) (io.ReadCloser, error) { return er, nil })
+
+	rec := do(h, http.MethodGet, "/api/web/markdown", url.Values{"work_dir": {root}, "path": {"a.md"}})
+
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status = %d, want 413, body=%q", rec.Code, rec.Body.String())
+	}
+	if er.read > MaxFileBytes+1 {
+		t.Fatalf("read %d bytes, want at most %d", er.read, MaxFileBytes+1)
+	}
+	body := rec.Body.String()
+	if strings.Contains(body, root) || strings.Contains(body, "aaaa") {
+		t.Fatalf("response leaks path or content: %q", body[:min(len(body), 80)])
+	}
+}
+
+func TestHandler_OpenError(t *testing.T) {
+	root, _ := newRoot(t)
+	tests := []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"not_exist", os.ErrNotExist, http.StatusNotFound},
+		{"other", errors.New("boom"), http.StatusInternalServerError},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHandlerWith(func(string) (bool, error) { return true, nil },
+				func(string) (io.ReadCloser, error) { return nil, tt.err })
+			rec := do(h, http.MethodGet, "/api/web/markdown", url.Values{"work_dir": {root}, "path": {"a.md"}})
+			if rec.Code != tt.want {
+				t.Fatalf("status = %d, want %d, body=%q", rec.Code, tt.want, rec.Body.String())
+			}
+		})
 	}
 }

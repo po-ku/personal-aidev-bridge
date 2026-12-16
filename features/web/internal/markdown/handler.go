@@ -27,9 +27,17 @@ type FileResponse struct {
 	ModTime string `json:"mod_time"` // RFC3339 (UTC)
 }
 
+// openFunc opens a resolved absolute path for reading. It is a test seam;
+// production uses os.Open.
+type openFunc func(abs string) (io.ReadCloser, error)
+
 // NewHandler serves GET /api/web/markdown and GET /api/web/markdown/files.
 // Only registered workspaces are readable; see Resolve for path rules.
 func NewHandler(registered RegisteredFunc) http.Handler {
+	return newHandlerWith(registered, func(abs string) (io.ReadCloser, error) { return os.Open(abs) })
+}
+
+func newHandlerWith(registered RegisteredFunc, open openFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != filePath && r.URL.Path != listPath {
 			http.NotFound(w, r)
@@ -63,7 +71,7 @@ func NewHandler(registered RegisteredFunc) http.Handler {
 			serveList(w, workDir)
 			return
 		}
-		serveFile(w, workDir, r.URL.Query().Get("path"))
+		serveFile(w, open, workDir, r.URL.Query().Get("path"))
 	})
 }
 
@@ -76,7 +84,7 @@ func serveList(w http.ResponseWriter, workDir string) {
 	writeJSON(w, res)
 }
 
-func serveFile(w http.ResponseWriter, workDir, rel string) {
+func serveFile(w http.ResponseWriter, open openFunc, workDir, rel string) {
 	if rel == "" {
 		http.Error(w, "path is required", http.StatusBadRequest)
 		return
@@ -86,7 +94,7 @@ func serveFile(w http.ResponseWriter, workDir, rel string) {
 		writeError(w, err)
 		return
 	}
-	f, err := os.Open(t.Abs)
+	f, err := open(t.Abs)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -124,7 +132,7 @@ func writeError(w http.ResponseWriter, err error) {
 		http.Error(w, ErrInvalidPath.Error(), http.StatusBadRequest)
 	case errors.Is(err, ErrOutsideRoot):
 		http.Error(w, ErrOutsideRoot.Error(), http.StatusForbidden)
-	case errors.Is(err, ErrNotFound):
+	case errors.Is(err, ErrNotFound), errors.Is(err, os.ErrNotExist):
 		http.Error(w, ErrNotFound.Error(), http.StatusNotFound)
 	case errors.Is(err, ErrTooLarge):
 		http.Error(w, ErrTooLarge.Error(), http.StatusRequestEntityTooLarge)
