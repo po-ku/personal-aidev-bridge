@@ -1,0 +1,23 @@
+{
+  "phase": "000-foundation",
+  "branch": "main",
+  "file_name": "HermeticRestartTest-Isolation",
+  "slug": "",
+  "title": "再起動スクリプト試験の隔離方法",
+  "state": "未確認",
+  "state_date": "2026-12-16",
+  "kind": "仮の決定",
+  "ask_to": "運営者（利用者本人）",
+  "due": "実装計画作成まで",
+  "origin": "005-HermeticTestsAndBoundedRead",
+  "decision": "",
+  "problem": "restart_root_apps.sh は LAUNCH_AGENTS_DIR（既定 $HOME/Library/LaunchAgents）に pab.agentd/pab.web の plist があると ROOT を無視して launchctl kickstart する。TestRestartRootApps は ROOT だけを隔離するため、導入済みホストでは稼働中の agentd/web を再起動し、スタブの pid ファイルが作られず失敗する。",
+  "current_handling": "試験側で LAUNCH_AGENTS_DIR を空の一時ディレクトリへ向けて隔離し、スクリプトは変えない。launchd 分岐は PATH 先頭の偽 launchctl と偽 plist を使う別の試験で確かめる。",
+  "options": "(A) 試験側で env 注入（採用・最小変更） / (B) ROOT 指定時はスクリプトが launchd 分岐を無効化（本番の使い方が変わる恐れ） / (C) ホスト依存で skip（回帰を見逃す）",
+  "questions": "launchd 分岐を ROOT 上書き時に無効化する挙動変更を望むか。偽 launchctl を使う試験を足してよいか。",
+  "after_decision": "決定に従い 005 の REQ-M1 とテスト項目を直す",
+  "history": "2026-12-15 仮決定として作成",
+  "created_at": "2026-12-16",
+  "updated_at": "2026-12-16",
+  "uuid": "29e32cd7-fa52-4679-9525-d25c95cc1e88"
+}

@@ -1,0 +1,23 @@
+{
+  "phase": "000-foundation",
+  "branch": "main",
+  "file_name": "MarkdownBoundedRead-TestSeam",
+  "slug": "",
+  "title": "有界読み取りを試験するための継ぎ目",
+  "state": "未確認",
+  "state_date": "2026-12-16",
+  "kind": "仮の決定",
+  "ask_to": "運営者（利用者本人）",
+  "due": "実装計画作成まで",
+  "origin": "005-HermeticTestsAndBoundedRead",
+  "decision": "",
+  "problem": "Resolve 後に肥大したファイルでもメモリを使い切らないための io.LimitReader があるが、Resolve が先にサイズ超過を弾くため、どの試験もこの経路を通らない。LimitReader を外しても markdown パッケージの全試験が通る（変異が生き残る）ことを確かめた。",
+  "current_handling": "handler に Resolve 相当の関数を差し替えられる未エクスポートの継ぎ目を設け、Resolve 通過後に肥大した状況を再現する試験を足す。製品の公開 API と振る舞いは変えない。",
+  "options": "(A) 未エクスポートの差し替え点（採用） / (B) 読み取り上限を変数化（MaxFileBytes の意味が揺れる） / (C) 試験しない（防御が壊れても気づけない）",
+  "questions": "試験のためだけの継ぎ目を製品コードに入れてよいか。",
+  "after_decision": "決定に従い 005 の REQ-M2 を直す",
+  "history": "2026-12-15 仮決定として作成",
+  "created_at": "2026-12-16",
+  "updated_at": "2026-12-16",
+  "uuid": "e3ca478c-ad12-42e9-9d77-bf9eb642fdd9"
+}
