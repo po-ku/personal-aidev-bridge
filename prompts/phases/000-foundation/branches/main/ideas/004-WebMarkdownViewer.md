@@ -16,7 +16,7 @@
 ### 2.1 必須要件 (Must Have)
 
 - **REQ-M1: Markdown 取得 API**
-  - `GET /api/web/markdown?work_dir=<abs>&path=<workspace-relative>` で md の本文（生テキスト）を返す。`auth.Guard` 配下に置く。
+  - `GET /api/web/markdown?work_dir=<abs>&path=<workspace-relative>` で md の本文（生テキスト）を返す。応答は JSON `{path, content, size, mod_time}` で、`content` が生テキスト。`auth.Guard` 配下に置く。
   - 拡張子は `.md` のみ許可。それ以外は 400。存在しなければ 404。
   - `work_dir` は **登録済みワークスペース**でなければならない（未登録は 403/400）。
   - レスポンスのサイズ上限（例: 2 MiB）を設け、超過は 413。
@@ -30,7 +30,7 @@
   - REQ-M2 の除外・登録済み検証を共有する。
 
 - **REQ-M4: Markdown のレンダリング表示（text ではなく render）**
-  - SPA に Markdown ビューア画面を追加し、見出し・段落・リスト・表・引用・インラインコード・コードブロック・リンク・画像（相対パスは無視または非表示可）を HTML として表示する。
+  - SPA に Markdown ビューア画面を追加し、見出し・段落・リスト・表・引用・インラインコード・コードブロック・リンク・画像を HTML として表示する（画像は読み込まず、`[画像: alt]` のプレースホルダで表示する）。
   - GFM（表、タスクリスト、取り消し線）に対応する。
   - ソース表示（生テキスト）への切り替えを用意する（任意の確認用）。
 
@@ -40,7 +40,7 @@
   - ダーク／ライトなど現行テーマで読める配色にする。
 
 - **REQ-M6: 安全なレンダリング**
-  - md 内の **生 HTML は描画しない**（無効化してテキストとして扱う）。Mermaid は `securityLevel: "strict"` で描画する。リンクは `http` / `https` / 相対のみ許可し、`javascript:` 等は拒否する。 — `backlog:56de374b-3bde-4467-99d7-b33a7a72555f`（仮の決定）
+  - md 内の **生 HTML は描画しない**（無効化してテキストとして扱う）。Mermaid は `securityLevel: "strict"` で描画する。リンクは `http` / `https` のみ実リンク（`target="_blank" rel="noopener noreferrer"`）とし、相対・`#` は文字として表示、`javascript:` 等は拒否する。 — `backlog:56de374b-3bde-4467-99d7-b33a7a72555f`（仮の決定）
   - エージェントが生成した md が共有トークン配下の API を勝手に叩けないこと（XSS 無効化）を目的とする。
 
 - **REQ-M7: 入口（SPA から開く導線）**
@@ -133,7 +133,7 @@ flowchart LR
    2. そのパスがリンクとして表示され、タップするとビューアが開く。
    3. ビューアを閉じるとチャット（進行中のストリーム含む）が維持されている。
 5. **deep-link**
-   1. `/?work_dir=<abs>&md=docs/sample.md` を開くとビューアが直接表示される（未ログインならログイン後に遷移）。
+   1. `/?work_dir=<abs>&md=docs/sample.md` を開くとビューアが直接表示される（ログイン済みの場合。未ログイン時は既存どおりログイン後に `/` へ戻り、クエリは保持しない。保持が必要なら別仕様）。
 6. **セキュリティ**
    1. `path=../../etc/passwd`、絶対パス、`work_dir` 外へ向く symlink、`.md` 以外（`.go` / `.png`）、`.git/` 配下を指定すると、いずれも 4xx で内容が返らない。
    2. 未登録の `work_dir` では 4xx。トークン無し（未ログイン）では 401/リダイレクト。

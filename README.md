@@ -105,6 +105,14 @@ PID / ログの既定場所:
 
 導入完了の目安: ワークスペースを選択し、セッションを開始して短いターンを送信できること。
 
+### Markdown ビューア
+
+登録済みワークスペース配下の `.md` を、Web 上で読み取り専用のレンダリング表示（GFM、Mermaid 図対応）で閲覧できます。
+
+- 開き方: メニューの「Markdown 一覧」、チャット内のアシスタント本文に出る md パス（リンク化）、または `/?work_dir=<abs>&md=<relative>`（ログイン済みの場合）。
+- 対象は登録ワークスペース配下の `.md` のみ（`.git` / `node_modules` と、ワークスペース外を指す symlink は対象外、上限 2 MiB）。
+- md 内の生 HTML は描画せず、画像は読み込みません（`[画像: alt]` 表示）。リンクは `http(s)` のみ有効です。
+
 ## トラブルシュート
 
 1. `PAB_WEB_TOKEN` 未設定／短すぎ → `bin/web` 起動失敗またはログイン不可。env を確認する（`tmp/web.env` を source してもよい）。
@@ -250,4 +258,5 @@ iOS の Web Push は **ホーム画面に追加した PWA** からのみ利用�
 - モジュール構成: [000-ModuleAndDirectoryArchitecture.md](prompts/phases/000-foundation/branches/feat-core/ideas/000-ModuleAndDirectoryArchitecture.md)
 - ワークスペース登録: [002-WorkspaceRegistry.md](prompts/phases/000-foundation/branches/feat-core/ideas/002-WorkspaceRegistry.md)
 - Web Push 手順: [005-DeviceWebPushSetup.md](prompts/phases/000-foundation/branches/feat-push-notification/ideas/005-DeviceWebPushSetup.md)
+- Markdown ビューア: [004-WebMarkdownViewer.md](prompts/phases/000-foundation/branches/main/ideas/004-WebMarkdownViewer.md)
 - Slack 通知: [003-SlackSessionThreadNotify.md](prompts/phases/000-foundation/branches/feat-skill-close/ideas/003-SlackSessionThreadNotify.md)
