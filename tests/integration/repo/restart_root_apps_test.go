@@ -46,10 +46,7 @@ func TestRestartRootApps(t *testing.T) {
 		assertAlivePID(t, filepath.Join(root, "tmp", "agentd.pid"))
 		assertAlivePID(t, filepath.Join(root, "tmp", "web.pid"))
 		marker := filepath.Join(root, "tmp", "web_env_seen")
-		raw, err := os.ReadFile(marker)
-		if err != nil {
-			t.Fatalf("vapid marker: %v", err)
-		}
+		raw := waitForFile(t, marker)
 		if !strings.Contains(string(raw), "PAB_VAPID_PUBLIC_KEY=test-public") {
 			t.Fatalf("vapid not sourced: %s", raw)
 		}
@@ -262,6 +259,23 @@ exit 1
 		t.Fatal(err)
 	}
 	return root
+}
+
+// waitForFile polls for path: the stub web process writes its marker after the
+// script has already returned, so a loaded host can make the file appear late.
+func waitForFile(t *testing.T, path string) []byte {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		raw, err := os.ReadFile(path)
+		if err == nil && len(raw) > 0 {
+			return raw
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("marker %s not written: %v", path, err)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 func assertAlivePID(t *testing.T, path string) {
