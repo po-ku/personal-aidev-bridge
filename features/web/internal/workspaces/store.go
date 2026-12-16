@@ -45,6 +45,24 @@ func (s *Store) List() ([]Workspace, error) {
 	return s.loadLocked()
 }
 
+// Contains reports whether path (cleaned) equals a registered workspace path.
+func (s *Store) Contains(path string) (bool, error) {
+	if path == "" {
+		return false, nil
+	}
+	items, err := s.List()
+	if err != nil {
+		return false, err
+	}
+	target := filepath.Clean(path)
+	for _, w := range items {
+		if filepath.Clean(w.Path) == target {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // Add validates and appends a workspace, persisting atomically.
 func (s *Store) Add(w Workspace) (Workspace, error) {
 	name := strings.TrimSpace(w.Name)

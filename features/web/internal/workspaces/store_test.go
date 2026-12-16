@@ -77,3 +77,43 @@ func TestStore_ValidationAndDuplicates(t *testing.T) {
 		t.Fatalf("remove nonexistent err = %v, want ErrNotFound", err)
 	}
 }
+
+func TestStore_Contains(t *testing.T) {
+	s := NewStore(filepath.Join(t.TempDir(), "workspaces.yaml"))
+	if _, err := s.Add(Workspace{Name: "a", Path: "/ws/a"}); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+
+	tests := []struct {
+		name string
+		path string
+		want bool
+	}{
+		{"exact", "/ws/a", true},
+		{"trailing_slash", "/ws/a/", true},
+		{"dotdot_cleaned", "/ws/a/../a", true},
+		{"other", "/ws/b", false},
+		{"child", "/ws/a/sub", false},
+		{"parent", "/ws", false},
+		{"empty", "", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := s.Contains(tc.path)
+			if err != nil {
+				t.Fatalf("Contains(%q): %v", tc.path, err)
+			}
+			if got != tc.want {
+				t.Fatalf("Contains(%q) = %v, want %v", tc.path, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestStore_ContainsMissingFile(t *testing.T) {
+	s := NewStore(filepath.Join(t.TempDir(), "missing.yaml"))
+	got, err := s.Contains("/ws/a")
+	if err != nil || got {
+		t.Fatalf("Contains on missing file = (%v, %v), want (false, nil)", got, err)
+	}
+}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/po-ku/personal-aidev-bridge/features/web/internal/auth"
 	"github.com/po-ku/personal-aidev-bridge/features/web/internal/config"
+	"github.com/po-ku/personal-aidev-bridge/features/web/internal/markdown"
 	"github.com/po-ku/personal-aidev-bridge/features/web/internal/push"
 	"github.com/po-ku/personal-aidev-bridge/features/web/internal/server"
 	"github.com/po-ku/personal-aidev-bridge/features/web/internal/skills"
@@ -90,7 +91,9 @@ func main() {
 		notifier = parts
 	}
 
-	wsHandler := workspaces.NewHandler(workspaces.NewStore(cfg.WorkspacesPath))
+	wsStore := workspaces.NewStore(cfg.WorkspacesPath)
+	wsHandler := workspaces.NewHandler(wsStore)
+	mdHandler := markdown.NewHandler(wsStore.Contains)
 	pushHandler := push.NewHandler(pushStore, vapidPub, pushEnabled)
 
 	mux := http.NewServeMux()
@@ -98,6 +101,8 @@ func main() {
 	mux.Handle("/api/web/workspaces", guard.Middleware(wsHandler))
 	mux.Handle("/api/web/workspaces/", guard.Middleware(wsHandler))
 	mux.Handle("/api/web/skills", guard.Middleware(skills.NewHandler()))
+	mux.Handle("/api/web/markdown", guard.Middleware(mdHandler))
+	mux.Handle("/api/web/markdown/files", guard.Middleware(mdHandler))
 	mux.Handle("/api/web/push/vapid-public-key", guard.Middleware(pushHandler))
 	mux.Handle("/api/web/push/subscriptions", guard.Middleware(pushHandler))
 	mux.Handle("/", guard.Middleware(server.NewHandler(agentdURL, dist, notifier)))
