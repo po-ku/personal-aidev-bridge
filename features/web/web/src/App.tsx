@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { listAgents } from "./api/agents";
 import { ApiError, discardSession, listSessions, SessionInfo } from "./api/client";
 import { disableBrowserPush, enableBrowserPush, getVapidConfig } from "./api/push";
 import {
@@ -75,6 +76,7 @@ export function App() {
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [navOpen, setNavOpen] = useState(false);
   const [viewer, setViewer] = useState<ViewerState>({ kind: "closed" });
+  const [agents, setAgents] = useState<string[]>(["cursor"]);
 
   const activeWorkDirRef = useRef("");
   const abortRef = useRef<AbortController | null>(null);
@@ -222,6 +224,18 @@ export function App() {
       })
       .catch(() => {
         // Push is optional; hide toggle when config cannot be loaded.
+      });
+    void listAgents()
+      .then((names) => {
+        if (cancelled) {
+          return;
+        }
+        setAgents(names.length > 0 ? names : ["cursor"]);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAgents(["cursor"]);
+        }
       });
 
     const onPopState = () => {
@@ -485,13 +499,13 @@ export function App() {
     }
   }
 
-  async function handleCreateSession(sandboxMode: SandboxMode) {
+  async function handleCreateSession(sandboxMode: SandboxMode, agent: string) {
     if (state.kind !== "ready") {
       return;
     }
     const workDir = state.workDir;
     try {
-      const created = await createSession(workDir, { sandboxMode });
+      const created = await createSession(workDir, { sandboxMode, agent });
       if (created.id) {
         rememberSandboxMode(created.id, sandboxMode);
       }
@@ -822,7 +836,7 @@ export function App() {
 
         {state.kind === "ready" && (
           <>
-            <NewSessionForm disabled={streaming} onCreate={handleCreateSession} />
+            <NewSessionForm disabled={streaming} agents={agents} onCreate={handleCreateSession} />
             <ul>
               {sortSessionsForList(state.sessions).map((s, i) => {
                 const view = { ...s, sandbox_mode: resolveSandboxMode(s) };

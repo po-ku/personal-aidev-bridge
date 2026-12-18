@@ -69,6 +69,31 @@ describe("api/sessions", () => {
     );
   });
 
+  it("posts explicit claudecode agent", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ id: "S1", agent_name: "claudecode", status: "active", work_dir: "/ws-a" }),
+        {
+          status: 201,
+          headers: { "Content-Type": "application/json" },
+        },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await createSession("/ws-a", { agent: "claudecode", sandboxMode: "workspace-write" });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/sessions",
+      expect.objectContaining({
+        body: JSON.stringify({
+          agent: "claudecode",
+          work_dir: "/ws-a",
+          sandbox_mode: "workspace-write",
+        }),
+      }),
+    );
+  });
+
   it("loads session history messages", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(

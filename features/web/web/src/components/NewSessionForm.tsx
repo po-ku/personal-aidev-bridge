@@ -1,21 +1,55 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
+import { agentDisplayName } from "../agentDisplayName";
 import { SandboxMode } from "../api/sessions";
 
 export type NewSessionFormProps = {
   disabled: boolean;
-  onCreate: (sandboxMode: SandboxMode) => void;
+  agents: string[];
+  onCreate: (sandboxMode: SandboxMode, agent: string) => void;
 };
 
-export function NewSessionForm({ disabled, onCreate }: NewSessionFormProps) {
+function defaultAgent(agents: string[]): string {
+  if (agents.includes("cursor")) {
+    return "cursor";
+  }
+  return agents[0] ?? "cursor";
+}
+
+export function NewSessionForm({ disabled, agents, onCreate }: NewSessionFormProps) {
   const [sandboxMode, setSandboxMode] = useState<SandboxMode>("workspace-write");
+  const [agent, setAgent] = useState(() => defaultAgent(agents));
+
+  useEffect(() => {
+    setAgent((current) => {
+      if (agents.includes(current)) {
+        return current;
+      }
+      return defaultAgent(agents);
+    });
+  }, [agents]);
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    onCreate(sandboxMode);
+    onCreate(sandboxMode, agent);
   }
 
   return (
     <form onSubmit={handleSubmit}>
+      <label>
+        エージェント
+        <select
+          data-testid="agent-select"
+          value={agent}
+          disabled={disabled}
+          onChange={(e) => setAgent(e.target.value)}
+        >
+          {agents.map((name) => (
+            <option key={name} value={name}>
+              {agentDisplayName(name)}
+            </option>
+          ))}
+        </select>
+      </label>
       <label>
         権限モード
         <select

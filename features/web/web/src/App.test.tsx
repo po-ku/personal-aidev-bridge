@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { listAgents } from "./api/agents";
 import { ApiError, discardSession, listSessions, SessionInfo } from "./api/client";
 import { disableBrowserPush, enableBrowserPush, getVapidConfig } from "./api/push";
 import {
@@ -47,6 +48,10 @@ vi.mock("./api/sessions", async (importOriginal) => {
   };
 });
 
+vi.mock("./api/agents", () => ({
+  listAgents: vi.fn(),
+}));
+
 vi.mock("./api/skills", () => ({
   listSkills: vi.fn().mockResolvedValue([]),
 }));
@@ -81,6 +86,7 @@ vi.mock("./pushEnv", () => ({
 
 const listMarkdownFilesMock = vi.mocked(listMarkdownFiles);
 const getMarkdownMock = vi.mocked(getMarkdown);
+const listAgentsMock = vi.mocked(listAgents);
 const listSessionsMock = vi.mocked(listSessions);
 const discardSessionMock = vi.mocked(discardSession);
 const createSessionMock = vi.mocked(createSession);
@@ -141,6 +147,7 @@ describe("App", () => {
     isStandaloneMock.mockReturnValue(false);
     hasPushSubscriptionMock.mockResolvedValue(false);
     listWorkspacesMock.mockResolvedValue([]);
+    listAgentsMock.mockResolvedValue(["cursor"]);
     listSessionsMock.mockResolvedValue([]);
     getSessionHistoryMock.mockResolvedValue([]);
     // Idle sessions have no active turn; open-path follow ends quietly with 409.
@@ -320,9 +327,13 @@ describe("App", () => {
     expect(await screen.findByTestId("create-session-btn")).toBeInTheDocument();
 
     expect(screen.getByTestId("sandbox-mode-select")).toHaveValue("workspace-write");
+    expect(screen.getByTestId("agent-select")).toHaveValue("cursor");
     fireEvent.click(screen.getByTestId("create-session-btn"));
     expect(await screen.findByText("セッション: S-NEW")).toBeInTheDocument();
-    expect(createSessionMock).toHaveBeenCalledWith("/ws-a", { sandboxMode: "workspace-write" });
+    expect(createSessionMock).toHaveBeenCalledWith("/ws-a", {
+      sandboxMode: "workspace-write",
+      agent: "cursor",
+    });
 
     fireEvent.change(screen.getByTestId("chat-input"), { target: { value: "テスト" } });
     fireEvent.click(screen.getByTestId("chat-send"));
@@ -476,9 +487,54 @@ describe("App", () => {
     render(<App />);
     await switchWorkspace("/ws-a");
     expect(
-      await screen.findByRole("button", { name: "1. S-OL (workspace-write / active)" }),
+      await screen.findByRole("button", { name: "1. S-OL (cursor / workspace-write / active)" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "2. S-NE (read-only / active)" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "2. S-NE (cursor / read-only / active)" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows registered agents and creates with selected claudecode", async () => {
+    listAgentsMock.mockResolvedValue(["cursor", "claudecode"]);
+    const newSess: SessionInfo = {
+      id: "S-CL",
+      agent_name: "claudecode",
+      status: "active",
+      work_dir: "/ws-a",
+    };
+    listSessionsMock.mockResolvedValueOnce([]).mockResolvedValueOnce([newSess]);
+    createSessionMock.mockResolvedValueOnce(newSess);
+
+    render(<App />);
+    await switchWorkspace("/ws-a");
+    expect(await screen.findByTestId("agent-select")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole("option", { name: "Claude Code" })).toBeInTheDocument();
+    });
+    fireEvent.change(screen.getByTestId("agent-select"), { target: { value: "claudecode" } });
+    fireEvent.click(screen.getByTestId("create-session-btn"));
+    await waitFor(() => {
+      expect(createSessionMock).toHaveBeenCalledWith("/ws-a", {
+        sandboxMode: "workspace-write",
+        agent: "claudecode",
+      });
+    });
+    expect(
+      await screen.findByRole("button", {
+        name: "1. S-CL (claudecode / workspace-write / active)",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("falls back to cursor when listAgents fails", async () => {
+    listAgentsMock.mockRejectedValueOnce(new ApiError(500, "agents down"));
+    listSessionsMock.mockResolvedValueOnce([]);
+
+    render(<App />);
+    await switchWorkspace("/ws-a");
+    expect(await screen.findByTestId("agent-select")).toHaveValue("cursor");
+    expect(screen.getByRole("option", { name: "Cursor" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Claude Code" })).not.toBeInTheDocument();
   });
 
   it("hides push toggle when VAPID is disabled", async () => {

@@ -5,13 +5,14 @@ export function shortSessionId(id: string): string {
   return id.slice(0, 4);
 }
 
-/** Build list button label: "1. a1b2 (workspace-write / active)". ordinal is 1-based. */
+/** Build list button label: "1. a1b2 (claudecode / workspace-write / active)". ordinal is 1-based. */
 export function formatSessionListLabel(
-  sess: Pick<SessionInfo, "id" | "status" | "sandbox_mode">,
+  sess: Pick<SessionInfo, "id" | "status" | "sandbox_mode"> & { agent_name?: string },
   ordinal: number,
 ): string {
+  const agent = sess.agent_name?.trim() || "unknown";
   const mode = sess.sandbox_mode?.trim() || "unknown";
-  return `${ordinal}. ${shortSessionId(sess.id)} (${mode} / ${sess.status})`;
+  return `${ordinal}. ${shortSessionId(sess.id)} (${agent} / ${mode} / ${sess.status})`;
 }
 
 function createdAtMs(raw: string | undefined): number | null {

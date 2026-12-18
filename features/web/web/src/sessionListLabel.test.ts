@@ -8,19 +8,33 @@ describe("sessionListLabel", () => {
     expect(shortSessionId("ab")).toBe("ab");
   });
 
-  it("formats ordinal, short id, mode, and status", () => {
+  it("formats ordinal, short id, agent, mode, and status", () => {
+    expect(
+      formatSessionListLabel(
+        {
+          id: "a1b2cdef-xxxx",
+          agent_name: "claudecode",
+          sandbox_mode: "workspace-write",
+          status: "active",
+        },
+        1,
+      ),
+    ).toBe("1. a1b2 (claudecode / workspace-write / active)");
+  });
+
+  it("uses unknown when agent_name is missing", () => {
     expect(
       formatSessionListLabel(
         { id: "a1b2cdef-xxxx", sandbox_mode: "workspace-write", status: "active" },
         1,
       ),
-    ).toBe("1. a1b2 (workspace-write / active)");
+    ).toBe("1. a1b2 (unknown / workspace-write / active)");
   });
 
   it("uses unknown when sandbox_mode is missing", () => {
-    expect(formatSessionListLabel({ id: "a1b2cdef-xxxx", status: "active" }, 2)).toBe(
-      "2. a1b2 (unknown / active)",
-    );
+    expect(
+      formatSessionListLabel({ id: "a1b2cdef-xxxx", agent_name: "cursor", status: "active" }, 2),
+    ).toBe("2. a1b2 (cursor / unknown / active)");
   });
 
   it("sorts by created_at ascending and keeps stable order for ties", () => {
