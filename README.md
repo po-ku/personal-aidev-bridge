@@ -4,7 +4,7 @@
 
 主要プロセス:
 
-- `bin/agentd` — arctic-tern 組み込み、Cursor Headless アダプタ登録。既定 listen は `127.0.0.1:8787`
+- `bin/agentd` — arctic-tern 組み込み。Cursor Headless アダプタに加え、PATH に `claude` があれば arctic-tern の `claudecode` も登録。既定 listen は `127.0.0.1:8787`
 - `bin/web` — React SPA 配信、共有トークン認証、`agentd` への ReverseProxy。既定 listen は `127.0.0.1:8080`
 
 ホスト上で稼働し、登録済みワークスペース（絶対パス）を切り替えて対象プロジェクトを操作します。
@@ -29,6 +29,7 @@
 
 ### 任意
 
+- **Claude Code CLI（`claude`）** — PATH 上にあれば `claudecode` エージェントが使える。Web UI の新規セッションで「Claude Code」を選択可能
 - Slack Bot Token（`PAB_SLACK_BOT_TOKEN`）— Slack 通知を使う場合（後述）
 - VAPID 鍵 — Web Push を使う場合（後述）
 

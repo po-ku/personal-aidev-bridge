@@ -15,6 +15,7 @@ import (
 	"github.com/axsh/arctic-tern/shared/libs/go/agentservice"
 	"github.com/axsh/arctic-tern/shared/libs/go/logger"
 
+	_ "github.com/axsh/arctic-tern/shared/libs/go/codingagent/claudecode"         // registers "claudecode"
 	_ "github.com/po-ku/personal-aidev-bridge/shared/libs/go/codingagent/cursor" // registers "cursor"
 
 	"github.com/po-ku/personal-aidev-bridge/features/agentd/internal/discard"
