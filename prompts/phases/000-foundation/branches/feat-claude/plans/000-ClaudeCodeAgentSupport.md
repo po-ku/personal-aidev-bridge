@@ -359,7 +359,28 @@ None.（仕様の仮決定 2 件は現状案どおり本計画に織り込み。
 
 ### 総合判定結果
 
-（実装後に記入）
+**判定**: ⚠️ 条件付き確認完了
+
+#### テスト結果サマリ
+- `./scripts/process/build.sh` PASS（Vitest 含む）
+- `agentd` 統合 `ClaudeCode|Workspace` PASS（`with_fake_claude` / `without_claude` + Workspace 回帰）
+- `web` 統合 `Agents|WebChat|Binary` PASS（`TestWebProxiesAgentsList` + 回帰）
+- 事実上スキップ: 0
+- シナリオ 5（実 `claude` CLI での SSE ターン）は CI 対象外（計画どおり登録経路で代替）
+
+#### チェック項目の結果
+| # | チェック項目 | 結果 | 備考 |
+|---|------------|------|------|
+| 1 | スキップされたテスト | ✅ | なし |
+| 2 | 部分的なエラー | ✅ | Vitest act 警告のみ（既存） |
+| 3 | 迂回処理による偽成功 | ✅ | blank import 無しでは `with_fake_claude` が失敗する経路 |
+| 4 | アダプタ・コンフィグの誤適用 | ✅ | レジストリ名 `claudecode`、PATH 有無で登録切替 |
+| 5 | テスト間の依存・順序問題 | ✅ | specify 単独 PASS |
+| 6 | カバレッジの妥当性 | ✅ | REQ-C1〜C6。REQ-C7 は対象外 |
+| 7 | 外部システムの状態 | ✅ | フェイク CLI + 実 bin/agentd・bin/web |
+
+#### 判定理由
+登録・UI 選択・プロキシ・一覧ラベルは自動試験で固定できた。実 Claude Code CLI でのターン SSE（検証シナリオ 5）はホスト依存のため未自動化であり、導入後の手動確認が残るため条件付きとする。
 
 ## Documentation
 
